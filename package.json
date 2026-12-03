@@ -1,0 +1,13 @@
+{
+  "name": "sisi-messenger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "sisi Messenger - Android wrapper (Capacitor) around the PWA in /app",
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
