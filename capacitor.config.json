@@ -1,0 +1,8 @@
+{
+  "appId": "app.sisi.messenger",
+  "appName": "sisi Messenger",
+  "webDir": "app",
+  "server": {
+    "androidScheme": "https"
+  }
+}
