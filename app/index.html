@@ -138,6 +138,34 @@
     .screen.active .wrap { animation: rise .45s ease-out both; }
     @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   }
+
+  [hidden] { display: none !important; }
+  #home, #chat { justify-content: flex-start; align-items: stretch; padding: 0; }
+  #chat { height: 100vh; height: 100dvh; min-height: 0; }
+  .top .link { white-space: nowrap; }
+  .btn.alt { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); }
+  .addbar { padding: 12px 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .addbar .btn { margin-top: 10px; height: 46px; }
+  #list { overflow-y: auto; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .av { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 800; background: linear-gradient(135deg, var(--violet), var(--teal)); }
+  .item .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .item .nm { direction: ltr; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .item .pv { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--violet); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  #msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+  .bub { max-width: 82%; padding: 8px 12px; border-radius: 16px; word-break: break-word; }
+  .bub.out { align-self: flex-start; color: #fff; background: linear-gradient(135deg, var(--violet), var(--teal)); }
+  .bub.in { align-self: flex-end; background: var(--surface); border: 1px solid var(--line); }
+  .bub .t { white-space: pre-wrap; }
+  .bub .meta { font-size: 11px; opacity: .8; margin-top: 2px; }
+  .tick.read { color: #BFF6F2; font-weight: 700; }
+  #f-send { display: flex; gap: 8px; padding: 10px; background: var(--surface); border-top: 1px solid var(--line); }
+  #f-send .field { height: 48px; flex: 1; min-width: 0; unicode-bidi: plaintext; direction: rtl; text-align: start; }
+  #f-send .btn { width: auto; margin: 0; height: 48px; padding: 0 18px; }
+  #e-chat { margin: 0; padding: 0 14px; min-height: 0; }
+  .chk { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+  #lk-in { text-align: center; letter-spacing: 8px; font-size: 24px; }
 </style>
 </head>
 <body>
@@ -177,28 +205,81 @@
   </form>
 </main>
 
-<!-- ۳) صفحه‌ی اصلی -->
+<!-- ۳) گفتگوها -->
 <main class="screen" id="home">
   <header class="top">
     <img src="icons/icon.svg" alt="">
-    <div class="who"><b>sisi</b><span id="me"></span></div>
-    <button class="link" id="b-logout" type="button">خروج</button>
+    <div class="who"><b>sisi</b></div>
+    <button class="link" id="b-add" type="button">+ مخاطب</button>
+    <button class="link" id="b-set" type="button">تنظیمات</button>
   </header>
-  <section class="empty">
+  <form class="addbar" id="f-add" hidden>
+    <input class="field" id="add-email" type="email" inputmode="email" placeholder="ایمیل دوستت" autocomplete="off">
+    <p class="error" id="e-add" role="alert"></p>
+    <button class="btn" type="submit">افزودن و شروع گفتگو</button>
+  </form>
+  <div id="list"></div>
+  <section class="empty" id="empty">
     <svg viewBox="0 0 96 96" fill="none" aria-hidden="true">
       <rect x="8" y="12" width="80" height="58" rx="22" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
       <path d="M30 70v14l16-14" fill="var(--surface)" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>
       <circle cx="34" cy="41" r="4" fill="#6C5CE7"/><circle cx="48" cy="41" r="4" fill="#3F8FD0"/><circle cx="62" cy="41" r="4" fill="#00A8A0"/>
     </svg>
     <h2>هنوز گفتگویی نداری</h2>
-    <p>به‌زودی می‌توانی دوستانت را با ایمیل پیدا کنی و پیام بفرستی.</p>
+    <p>با «+ مخاطب» ایمیل دوستت را اضافه کن. او باید قبلاً وارد sisi شده باشد.</p>
   </section>
 </main>
 
+<!-- ۴) یک گفتگو -->
+<main class="screen" id="chat">
+  <header class="top">
+    <button class="link" id="b-cback" type="button">‹ بازگشت</button>
+    <div class="who"><b id="c-name" style="direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis"></b></div>
+    <button class="link" id="b-ttl" type="button"></button>
+    <button class="link" id="b-fp" type="button" aria-label="کد امنیتی">🔑</button>
+  </header>
+  <div id="msgs"></div>
+  <p class="error" id="e-chat" role="alert"></p>
+  <form id="f-send">
+    <input class="field" id="msg" autocomplete="off" placeholder="پیام…" maxlength="2000">
+    <button class="btn" type="submit">ارسال</button>
+  </form>
+</main>
+
+<!-- ۵) تنظیمات -->
+<main class="screen" id="settings">
+  <div class="wrap">
+    <h1>تنظیمات</h1>
+    <p class="lead" id="st-email" dir="ltr" style="text-align:right"></p>
+    <label>قفل برنامه</label>
+    <button class="btn alt" id="b-pin" type="button" style="margin-top:0"></button>
+    <label class="chk" id="bio-row" hidden><input type="checkbox" id="bio"> ورود با اثر انگشت</label>
+    <p class="lead" id="st-fp" style="margin-top:18px;font-size:13px"></p>
+    <button class="btn alt" id="b-out" type="button">خروج از حساب</button>
+    <button class="link" id="b-sback" type="button" style="margin-top:10px">‹ بازگشت</button>
+  </div>
+</main>
+
+<!-- ۶) قفل -->
+<main class="screen" id="lock">
+  <form class="wrap" id="f-lock" novalidate>
+    <img class="logo" src="icons/icon.svg" alt="sisi">
+    <h1 id="lk-title"></h1>
+    <input class="field" id="lk-in" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="رمز">
+    <p class="error" id="lk-err" role="alert"></p>
+    <button class="btn" type="submit">تأیید</button>
+    <div class="row">
+      <button class="link" id="lk-bio" type="button">اثر انگشت</button>
+      <button class="link" id="lk-cancel" type="button">انصراف</button>
+    </div>
+  </form>
+</main>
+
+<script src="chat.js"></script>
 <script>
 (function () {
   "use strict";
-  var API = "https://sisi-api.hashemisrh-temp1.workers.dev";
+  var API = window.SISI_API = "https://sisi-api.hashemisrh-temp1.workers.dev";
   var $ = function (id) { return document.getElementById(id); };
 
   var ERRORS = {
@@ -218,7 +299,7 @@
   }
 
   function show(id) {
-    ["s-email", "s-code", "home"].forEach(function (s) { $(s).classList.toggle("active", s === id); });
+    ["s-email", "s-code", "home", "chat", "settings", "lock"].forEach(function (s) { $(s).classList.toggle("active", s === id); });
   }
 
   function post(path, body) {
@@ -331,12 +412,13 @@
   function stopCountdown() { if (timer) { clearInterval(timer); timer = null; } }
 
   // ---- صفحه‌ی اصلی
-  function enterHome(addr) { $("me").textContent = addr; show("home"); }
+  function enterHome(addr) { window.sisiStart(addr); }
 
-  $("b-logout").addEventListener("click", function () {
+  window.sisiShow = show;
+  window.sisiLogout = function () {
     store("sisi_token", null); store("sisi_email", null);
     $("email").value = ""; show("s-email");
-  });
+  };
 
   // شروع: اگر قبلاً وارد شده بود
   if (store("sisi_token") && store("sisi_email")) enterHome(store("sisi_email"));

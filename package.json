@@ -1,9 +1,10 @@
 {
   "name": "sisi-messenger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "sisi Messenger - Android wrapper (Capacitor) around the PWA in /app",
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "^10.0.0",
     "@capacitor/android": "^8.0.0",
     "@capacitor/core": "^8.0.0"
   },
