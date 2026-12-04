@@ -13,210 +13,167 @@
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --violet: #6C5CE7;
-    --teal: #00A8A0;
-    --bg: #F7F6FB;
-    --surface: #FFFFFF;
-    --ink: #1B1838;
-    --muted: #6B6889;
-    --line: #E2E0F0;
-    --danger: #C0392B;
+    --violet: #6C5CE7; --teal: #00A8A0;
+    --bg: #F7F6FB; --surface: #FFFFFF; --ink: #1B1838; --muted: #6B6889; --line: #E2E0F0; --danger: #C0392B;
     --radius: 16px;
-    color-scheme: light dark;
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F0E1D; --surface: #19172F; --ink: #F1F0FA; --muted: #A29FC2; --line: #2C2A47; --danger: #FF8A7A; color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0F0E1D;
-      --surface: #19172F;
-      --ink: #F1F0FA;
-      --muted: #A29FC2;
-      --line: #2C2A47;
-      --danger: #FF8A7A;
+    :root:not([data-theme="light"]):not([data-theme="dark"]) {
+      --bg: #0F0E1D; --surface: #19172F; --ink: #F1F0FA; --muted: #A29FC2; --line: #2C2A47; --danger: #FF8A7A; color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: "Vazirmatn", Tahoma, "Segoe UI", system-ui, sans-serif;
-    line-height: 1.7;
-    -webkit-font-smoothing: antialiased;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Vazirmatn", Tahoma, "Segoe UI", system-ui, sans-serif; line-height: 1.7; -webkit-font-smoothing: antialiased;
+    padding: var(--sat) var(--sar) var(--sab) var(--sal);
   }
-  .screen {
-    min-height: 100%;
-    display: none;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    padding: 32px 20px;
-  }
+  .screen { min-height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 32px 20px; }
   .screen.active { display: flex; }
   .wrap { width: 100%; max-width: 400px; }
-
   .logo { width: 84px; height: 84px; display: block; margin: 0 0 28px; border-radius: 24px; }
-  h1 { font-size: 28px; line-height: 1.4; font-weight: 800; margin: 0 0 10px; letter-spacing: -0.2px; }
-  .lead { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+  h1 { font-size: 28px; line-height: 1.4; font-weight: 800; margin: 0 0 10px; white-space: pre-line; }
+  .lead { color: var(--muted); margin: 0 0 24px; font-size: 15px; white-space: pre-line; }
   .lead strong { color: var(--ink); font-weight: 700; direction: ltr; unicode-bidi: isolate; }
-
-  label { display: block; font-size: 14px; font-weight: 500; margin: 0 0 8px; }
-  .field {
-    width: 100%;
-    height: 54px;
-    padding: 0 16px;
-    font: inherit;
-    font-size: 17px;
-    color: var(--ink);
-    background: var(--surface);
-    border: 1.5px solid var(--line);
-    border-radius: var(--radius);
-    direction: ltr;
-    text-align: left;
-    transition: border-color .15s, box-shadow .15s;
+  label, .lbl { display: block; font-size: 14px; font-weight: 500; margin: 18px 0 8px; }
+  .field, select.field {
+    width: 100%; height: 52px; padding: 0 16px; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface);
+    border: 1.5px solid var(--line); border-radius: var(--radius); direction: ltr; text-align: left;
   }
+  select.field { direction: inherit; text-align: start; }
   .field::placeholder { color: var(--muted); opacity: .7; }
-  .field:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(108, 92, 231, .18); }
-
+  .field:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(108,92,231,.18); }
   .btn {
-    width: 100%;
-    height: 54px;
-    margin-top: 16px;
-    border: 0;
-    border-radius: var(--radius);
-    font: inherit;
-    font-size: 16px;
-    font-weight: 700;
-    color: #fff;
-    background: linear-gradient(135deg, var(--violet), var(--teal));
-    cursor: pointer;
-    transition: transform .08s, opacity .15s;
+    width: 100%; height: 52px; margin-top: 14px; border: 0; border-radius: var(--radius); font: inherit; font-size: 16px; font-weight: 700;
+    color: #fff; background: linear-gradient(135deg, var(--violet), var(--teal)); cursor: pointer;
   }
-  .btn:active { transform: scale(.985); }
-  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.alt { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); margin-top: 10px; }
+  .btn:disabled { opacity: .55; }
   .btn:focus-visible, .link:focus-visible, .otp input:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
-
-  .link {
-    background: none; border: 0; padding: 6px 2px; font: inherit; font-size: 14px;
-    color: var(--violet); cursor: pointer; font-weight: 500;
-  }
-  .link:disabled { color: var(--muted); cursor: default; }
-  @media (prefers-color-scheme: dark) { .link { color: #A99FFF; } }
-
+  .link { background: none; border: 0; padding: 6px 4px; font: inherit; font-size: 14px; color: var(--violet); cursor: pointer; font-weight: 500; white-space: nowrap; }
+  .link:disabled { color: var(--muted); }
   .row { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
-  .error { min-height: 24px; margin: 12px 0 0; color: var(--danger); font-size: 14px; }
-
-  /* کد ۶ رقمی */
+  .error { min-height: 22px; margin: 10px 0 0; color: var(--danger); font-size: 14px; }
   .otp { display: flex; gap: 10px; direction: ltr; justify-content: space-between; }
-  .otp input {
-    width: 100%; min-width: 0; height: 60px; text-align: center;
-    font: inherit; font-size: 24px; font-weight: 700; color: var(--ink);
-    background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px;
-    transition: border-color .15s, box-shadow .15s;
-  }
-  .otp input:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(108, 92, 231, .18); }
+  .otp input { width: 100%; min-width: 0; height: 58px; text-align: center; font: inherit; font-size: 24px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; }
+  .otp input:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(108,92,231,.18); }
   .otp.bad input { border-color: var(--danger); }
 
-  /* صفحه‌ی اصلی */
-  #home { justify-content: flex-start; align-items: stretch; padding: 0; }
-  .top {
-    display: flex; align-items: center; gap: 12px; padding: 14px 18px;
-    background: var(--surface); border-bottom: 1px solid var(--line);
-  }
-  .top img { width: 38px; height: 38px; border-radius: 11px; }
-  .top .who { flex: 1; min-width: 0; }
-  .top .who b { display: block; font-size: 16px; line-height: 1.3; }
-  .top .who span { display: block; font-size: 13px; color: var(--muted); direction: ltr; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 24px; }
-  .empty svg { width: 96px; height: 96px; margin-bottom: 18px; }
-  .empty h2 { margin: 0 0 6px; font-size: 20px; }
-  .empty p { margin: 0; color: var(--muted); max-width: 300px; font-size: 15px; }
-
-  /* ورود آرام فقط هنگام باز شدن صفحه */
-  @media (prefers-reduced-motion: no-preference) {
-    .screen.active .wrap { animation: rise .45s ease-out both; }
-    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-  }
-
-  [hidden] { display: none !important; }
-  #home, #chat { justify-content: flex-start; align-items: stretch; padding: 0; }
-  #chat { height: 100vh; height: 100dvh; min-height: 0; }
-  .top .link { white-space: nowrap; }
-  .btn.alt { background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); }
-  .addbar { padding: 12px 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .addbar .btn { margin-top: 10px; height: 46px; }
+  /* بالا و پایین */
+  #home, #chat, #settings, #about { justify-content: flex-start; align-items: stretch; padding: 0; }
+  #chat { height: calc(100dvh - var(--sat) - var(--sab)); min-height: 0; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .top img.ic { width: 36px; height: 36px; border-radius: 10px; }
+  .top .who { flex: 1; min-width: 0; line-height: 1.3; }
+  .top .who b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .who small { display: block; font-size: 12px; color: var(--muted); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad { padding: 8px 20px 32px; max-width: 440px; width: 100%; margin: 0 auto; }
+  .addbar { padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .addbar .field { margin-bottom: 8px; height: 46px; }
+  .addbar .btn { height: 46px; margin-top: 4px; }
   #list { overflow-y: auto; }
-  .item { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .av { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 800; background: linear-gradient(135deg, var(--violet), var(--teal)); }
-  .item .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .item .nm { direction: ltr; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .av { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 800; background: linear-gradient(135deg, var(--violet), var(--teal)); overflow: hidden; }
+  .av img { width: 100%; height: 100%; object-fit: cover; }
+  .av.big { width: 84px; height: 84px; font-size: 32px; }
+  .item .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+  .item .nm { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .em { font-size: 12px; color: var(--muted); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .pv { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--violet); color: #fff; font-size: 12px; display: grid; place-items: center; }
-  #msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 24px; }
+  .empty svg { width: 96px; height: 96px; margin-bottom: 14px; }
+  .empty h2 { margin: 0 0 6px; font-size: 20px; }
+  .empty p { margin: 0 0 8px; color: var(--muted); max-width: 300px; font-size: 15px; }
+  .empty .btn { width: auto; padding: 0 22px; }
+
+  #msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 14px; background: var(--chatbg, none); }
   .bub { max-width: 82%; padding: 8px 12px; border-radius: 16px; word-break: break-word; }
   .bub.out { align-self: flex-start; color: #fff; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .bub.in { align-self: flex-end; background: var(--surface); border: 1px solid var(--line); }
+  html[dir="ltr"] .bub.out { align-self: flex-end; }
+  html[dir="ltr"] .bub.in { align-self: flex-start; }
   .bub .t { white-space: pre-wrap; }
   .bub .meta { font-size: 11px; opacity: .8; margin-top: 2px; }
   .tick.read { color: #BFF6F2; font-weight: 700; }
-  #f-send { display: flex; gap: 8px; padding: 10px; background: var(--surface); border-top: 1px solid var(--line); }
-  #f-send .field { height: 48px; flex: 1; min-width: 0; unicode-bidi: plaintext; direction: rtl; text-align: start; }
-  #f-send .btn { width: auto; margin: 0; height: 48px; padding: 0 18px; }
+  #f-send { display: flex; gap: 8px; padding: 10px; background: var(--surface); border-top: 1px solid var(--line); align-items: center; }
+  #f-send .field { height: 46px; flex: 1; min-width: 0; unicode-bidi: plaintext; direction: rtl; text-align: start; }
+  #f-send .btn { width: auto; margin: 0; height: 46px; padding: 0 18px; }
+  #f-send .back { width: 40px; height: 46px; font-size: 22px; padding: 0; color: var(--muted); }
   #e-chat { margin: 0; padding: 0 14px; min-height: 0; }
+
+  .sw { display: flex; flex-wrap: wrap; gap: 10px; }
+  .sw button { width: 38px; height: 38px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
+  .sw button.on { border-color: var(--ink); }
+  .sw button.ph { width: auto; border-radius: 19px; padding: 0 14px; background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); font: inherit; font-size: 13px; }
   .chk { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+  .prof { display: flex; align-items: center; gap: 16px; margin-top: 18px; }
   #lk-in { text-align: center; letter-spacing: 8px; font-size: 24px; }
+  .about p { white-space: pre-line; color: var(--muted); font-size: 15px; }
+  .about a { color: var(--violet); direction: ltr; unicode-bidi: isolate; }
+  @media (prefers-reduced-motion: no-preference) {
+    .screen.active .wrap { animation: rise .4s ease-out both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  }
 </style>
 </head>
 <body>
 
-<!-- ۱) ایمیل -->
 <main class="screen active" id="s-email">
   <form class="wrap" id="f-email" novalidate>
     <img class="logo" src="icons/icon.svg" alt="sisi">
-    <h1>فقط یک ایمیل،<br>بدون شماره تلفن</h1>
-    <p class="lead">ایمیلت را بنویس تا یک کد ورود برایت بفرستیم.</p>
-    <label for="email">ایمیل</label>
+    <h1 data-i="tagline"></h1>
+    <p class="lead" data-i="leadEmail"></p>
+    <label for="email" data-i="email"></label>
     <input class="field" id="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" required>
-    <p class="error" id="e-email" role="alert" aria-live="polite"></p>
-    <button class="btn" id="b-email" type="submit">دریافت کد</button>
+    <p class="error" id="e-email" role="alert"></p>
+    <button class="btn" id="b-email" type="submit" data-i="getCode"></button>
   </form>
 </main>
 
-<!-- ۲) کد -->
 <main class="screen" id="s-code">
   <form class="wrap" id="f-code" novalidate>
-    <h1>کد را وارد کن</h1>
-    <p class="lead">کد ۶ رقمی را به <strong id="sent-to"></strong> فرستادیم. اگر پیدا نکردی، پوشه‌ی هرزنامه را هم ببین.</p>
-    <div class="otp" id="otp" aria-label="کد ۶ رقمی">
-      <input inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="رقم ۱">
-      <input inputmode="numeric" maxlength="1" aria-label="رقم ۲">
-      <input inputmode="numeric" maxlength="1" aria-label="رقم ۳">
-      <input inputmode="numeric" maxlength="1" aria-label="رقم ۴">
-      <input inputmode="numeric" maxlength="1" aria-label="رقم ۵">
-      <input inputmode="numeric" maxlength="1" aria-label="رقم ۶">
+    <h1 data-i="enterCode"></h1>
+    <p class="lead"><span data-i="sentTo1"></span> <strong id="sent-to"></strong> <span data-i="sentTo2"></span></p>
+    <div class="otp" id="otp">
+      <input inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="1">
+      <input inputmode="numeric" maxlength="1" aria-label="2">
+      <input inputmode="numeric" maxlength="1" aria-label="3">
+      <input inputmode="numeric" maxlength="1" aria-label="4">
+      <input inputmode="numeric" maxlength="1" aria-label="5">
+      <input inputmode="numeric" maxlength="1" aria-label="6">
     </div>
-    <p class="error" id="e-code" role="alert" aria-live="polite"></p>
-    <button class="btn" id="b-code" type="submit">ورود</button>
+    <p class="error" id="e-code" role="alert"></p>
+    <button class="btn" id="b-code" type="submit" data-i="login"></button>
     <div class="row">
-      <button class="link" id="b-back" type="button">تغییر ایمیل</button>
-      <button class="link" id="b-resend" type="button" disabled>ارسال دوباره</button>
+      <button class="link" id="b-back" type="button" data-i="changeEmail"></button>
+      <button class="link" id="b-resend" type="button" disabled></button>
     </div>
   </form>
 </main>
 
-<!-- ۳) گفتگوها -->
 <main class="screen" id="home">
   <header class="top">
-    <img src="icons/icon.svg" alt="">
+    <img class="ic" src="icons/icon.svg" alt="">
     <div class="who"><b>sisi</b></div>
-    <button class="link" id="b-add" type="button">+ مخاطب</button>
-    <button class="link" id="b-set" type="button">تنظیمات</button>
+    <button class="link" id="b-add" type="button" data-i="addContact"></button>
+    <button class="link" id="b-set" type="button" data-i="settings"></button>
   </header>
   <form class="addbar" id="f-add" hidden>
-    <input class="field" id="add-email" type="email" inputmode="email" placeholder="ایمیل دوستت" autocomplete="off">
+    <input class="field" id="add-name" data-p="nameOpt" autocomplete="off" maxlength="40" style="direction:inherit;text-align:start">
+    <input class="field" id="add-email" type="email" inputmode="email" data-p="friendEmail" autocomplete="off">
     <p class="error" id="e-add" role="alert"></p>
-    <button class="btn" type="submit">افزودن و شروع گفتگو</button>
+    <button class="btn" type="submit" data-i="addStart"></button>
   </form>
   <div id="list"></div>
   <section class="empty" id="empty">
@@ -225,205 +182,203 @@
       <path d="M30 70v14l16-14" fill="var(--surface)" stroke="var(--line)" stroke-width="2" stroke-linejoin="round"/>
       <circle cx="34" cy="41" r="4" fill="#6C5CE7"/><circle cx="48" cy="41" r="4" fill="#3F8FD0"/><circle cx="62" cy="41" r="4" fill="#00A8A0"/>
     </svg>
-    <h2>هنوز گفتگویی نداری</h2>
-    <p>با «+ مخاطب» ایمیل دوستت را اضافه کن. او باید قبلاً وارد sisi شده باشد.</p>
+    <h2 data-i="noChats"></h2>
+    <p data-i="noChatsHint"></p>
+    <button class="btn" id="b-inv2" type="button" data-i="invite"></button>
   </section>
 </main>
 
-<!-- ۴) یک گفتگو -->
 <main class="screen" id="chat">
   <header class="top">
-    <button class="link" id="b-cback" type="button">‹ بازگشت</button>
-    <div class="who"><b id="c-name" style="direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis"></b></div>
+    <button class="link" id="b-cback" type="button" data-i="back"></button>
+    <div class="who" id="c-who" style="cursor:pointer"><b id="c-name"></b><small id="c-sub"></small></div>
     <button class="link" id="b-ttl" type="button"></button>
-    <button class="link" id="b-fp" type="button" aria-label="کد امنیتی">🔑</button>
+    <button class="link" id="b-fp" type="button" aria-label="key">🔑</button>
   </header>
   <div id="msgs"></div>
   <p class="error" id="e-chat" role="alert"></p>
   <form id="f-send">
-    <input class="field" id="msg" autocomplete="off" placeholder="پیام…" maxlength="2000">
-    <button class="btn" type="submit">ارسال</button>
+    <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
+    <input class="field" id="msg" autocomplete="off" data-p="msgPh" maxlength="2000">
+    <button class="btn" type="submit" data-i="send"></button>
   </form>
 </main>
 
-<!-- ۵) تنظیمات -->
 <main class="screen" id="settings">
-  <div class="wrap">
-    <h1>تنظیمات</h1>
-    <p class="lead" id="st-email" dir="ltr" style="text-align:right"></p>
-    <label>قفل برنامه</label>
+  <header class="top">
+    <button class="link" id="b-sback0" type="button" data-i="back"></button>
+    <div class="who"><b data-i="settings"></b></div>
+  </header>
+  <div class="pad">
+    <div class="prof">
+      <div class="av big" id="st-av"></div>
+      <div>
+        <div id="st-email" dir="ltr" style="font-size:14px;color:var(--muted)"></div>
+        <button class="link" id="b-av" type="button" data-i="changePhoto"></button>
+        <button class="link" id="b-avrm" type="button" data-i="removePhoto"></button>
+        <input type="file" id="f-av" accept="image/*" hidden>
+      </div>
+    </div>
+
+    <div class="lbl" data-i="language"></div>
+    <select class="field" id="sel-lang"><option value="fa">فارسی</option><option value="en">English</option></select>
+
+    <div class="lbl" data-i="theme"></div>
+    <select class="field" id="sel-theme">
+      <option value="system" data-i="themeSys"></option><option value="light" data-i="themeLight"></option><option value="dark" data-i="themeDark"></option>
+    </select>
+
+    <div class="lbl" data-i="accent"></div>
+    <div class="sw" id="accents"></div>
+
+    <div class="lbl" data-i="chatBg"></div>
+    <div class="sw" id="bgs"></div>
+    <input type="file" id="f-bg" accept="image/*" hidden>
+
+    <div class="lbl" data-i="lock"></div>
     <button class="btn alt" id="b-pin" type="button" style="margin-top:0"></button>
-    <label class="chk" id="bio-row" hidden><input type="checkbox" id="bio"> ورود با اثر انگشت</label>
-    <p class="lead" id="st-fp" style="margin-top:18px;font-size:13px"></p>
-    <button class="btn alt" id="b-out" type="button">خروج از حساب</button>
-    <button class="link" id="b-sback" type="button" style="margin-top:10px">‹ بازگشت</button>
+    <label class="chk" id="bio-row" hidden><input type="checkbox" id="bio"> <span data-i="bio"></span></label>
+    <p class="lead" id="st-fp" style="margin:14px 0 0;font-size:12px"></p>
+
+    <button class="btn alt" id="b-inv" type="button" data-i="invite"></button>
+    <button class="btn alt" id="b-about" type="button" data-i="about"></button>
+    <button class="btn alt" id="b-out" type="button" data-i="logout"></button>
+    <button class="link" id="b-sback" type="button" data-i="back" style="margin-top:10px"></button>
   </div>
 </main>
 
-<!-- ۶) قفل -->
+<main class="screen" id="about">
+  <header class="top">
+    <button class="link" id="b-aback0" type="button" data-i="back"></button>
+    <div class="who"><b data-i="about"></b></div>
+  </header>
+  <div class="pad about">
+    <img class="logo" src="icons/icon.svg" alt="sisi" style="margin-top:24px">
+    <h1 style="font-size:24px">sisi Messenger</h1>
+    <p id="ab-ver"></p>
+    <p data-i="aboutText"></p>
+    <p><span data-i="devBy"></span> S.Reza Hashemi<br><a href="mailto:Hashemi.srh@gmail.com">HASHEMI.SRH@GMAIL.COM</a></p>
+    <button class="link" id="b-aback" type="button" data-i="back"></button>
+  </div>
+</main>
+
 <main class="screen" id="lock">
   <form class="wrap" id="f-lock" novalidate>
     <img class="logo" src="icons/icon.svg" alt="sisi">
     <h1 id="lk-title"></h1>
-    <input class="field" id="lk-in" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="رمز">
+    <input class="field" id="lk-in" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
     <p class="error" id="lk-err" role="alert"></p>
-    <button class="btn" type="submit">تأیید</button>
+    <button class="btn" type="submit" data-i="ok"></button>
     <div class="row">
-      <button class="link" id="lk-bio" type="button">اثر انگشت</button>
-      <button class="link" id="lk-cancel" type="button">انصراف</button>
+      <button class="link" id="lk-bio" type="button" data-i="fingerprint"></button>
+      <button class="link" id="lk-cancel" type="button" data-i="cancel"></button>
     </div>
   </form>
 </main>
 
+<script src="i18n.js"></script>
 <script src="chat.js"></script>
 <script>
 (function () {
   "use strict";
   var API = window.SISI_API = "https://sisi-api.hashemisrh-temp1.workers.dev";
   var $ = function (id) { return document.getElementById(id); };
-
-  var ERRORS = {
-    invalid_email: "ایمیل معتبر نیست. دوباره بررسی کن.",
-    invalid_input: "کد باید ۶ رقم باشد.",
-    too_soon: "یک دقیقه صبر کن و دوباره امتحان کن.",
-    mail_failed: "ایمیل فرستاده نشد. کمی بعد دوباره امتحان کن.",
-    expired: "کد منقضی شده است. کد جدید بگیر.",
-    wrong_code: "کد درست نیست. دوباره بنویس.",
-    too_many_attempts: "تلاش‌ها زیاد بود. کد جدید بگیر.",
-    network: "اتصال برقرار نشد. اینترنتت را بررسی کن."
-  };
+  var SCREENS = ["s-email", "s-code", "home", "chat", "settings", "about", "lock"];
 
   function store(key, val) {
     try { if (val === null) localStorage.removeItem(key); else if (val !== undefined) localStorage.setItem(key, val); else return localStorage.getItem(key); } catch (e) {}
     return null;
   }
-
-  function show(id) {
-    ["s-email", "s-code", "home", "chat", "settings", "lock"].forEach(function (s) { $(s).classList.toggle("active", s === id); });
-  }
-
+  function show(id) { SCREENS.forEach(function (s) { $(s).classList.toggle("active", s === id); }); window.scrollTo(0, 0); }
   function post(path, body) {
-    return fetch(API + path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body)
-    }).then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: "network" }; });
+    return fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: "network" }; });
   }
-
-  // اعداد فارسی و عربی را به انگلیسی تبدیل می‌کند
   function digits(s) {
-    return String(s).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; })
-                    .replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; })
-                    .replace(/\D/g, "");
+    return String(s).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 1776; }).replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 1632; }).replace(/\D/g, "");
   }
+  var email = "", timer = null;
 
-  var email = "";
-  var timer = null;
-
-  // ---- مرحله‌ی ایمیل
   $("f-email").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var v = $("email").value.trim().toLowerCase();
     $("e-email").textContent = "";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { $("e-email").textContent = ERRORS.invalid_email; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { $("e-email").textContent = T("e_invalid_email"); return; }
     sendCode(v, $("b-email"), $("e-email"));
   });
-
   function sendCode(v, btn, errEl) {
     var old = btn.textContent;
-    btn.disabled = true; btn.textContent = "در حال ارسال…";
+    btn.disabled = true; btn.textContent = T("sending");
     post("/api/otp/request", { email: v }).then(function (r) {
       btn.disabled = false; btn.textContent = old;
-      if (!r.ok) { errEl.textContent = ERRORS[r.error] || ERRORS.network; return; }
-      email = v;
-      $("sent-to").textContent = v;
-      clearOtp();
-      show("s-code");
-      startCountdown();
+      if (!r.ok) { errEl.textContent = T("e_" + r.error) !== "e_" + r.error ? T("e_" + r.error) : T("e_network"); return; }
+      email = v; $("sent-to").textContent = v; clearOtp(); show("s-code"); startCountdown();
       document.querySelectorAll("#otp input")[0].focus();
     });
   }
-
-  // ---- مرحله‌ی کد
   var boxes = Array.prototype.slice.call(document.querySelectorAll("#otp input"));
-
-  function clearOtp() {
-    boxes.forEach(function (b) { b.value = ""; });
-    $("otp").classList.remove("bad");
-    $("e-code").textContent = "";
-  }
+  function clearOtp() { boxes.forEach(function (b) { b.value = ""; }); $("otp").classList.remove("bad"); $("e-code").textContent = ""; }
   function otpValue() { return boxes.map(function (b) { return b.value; }).join(""); }
-
   boxes.forEach(function (box, i) {
     box.addEventListener("input", function () {
-      var d = digits(box.value);
-      box.value = d.slice(-1);
+      var d = digits(box.value); box.value = d.slice(-1);
       $("otp").classList.remove("bad"); $("e-code").textContent = "";
       if (d && i < boxes.length - 1) boxes[i + 1].focus();
       if (otpValue().length === 6) $("f-code").requestSubmit();
     });
-    box.addEventListener("keydown", function (e) {
-      if (e.key === "Backspace" && !box.value && i > 0) { boxes[i - 1].focus(); boxes[i - 1].value = ""; }
-    });
+    box.addEventListener("keydown", function (e) { if (e.key === "Backspace" && !box.value && i > 0) { boxes[i - 1].focus(); boxes[i - 1].value = ""; } });
     box.addEventListener("paste", function (e) {
-      var text = (e.clipboardData || window.clipboardData).getData("text");
-      var d = digits(text).slice(0, 6);
-      if (!d) return;
-      e.preventDefault();
+      var d = digits((e.clipboardData || window.clipboardData).getData("text")).slice(0, 6);
+      if (!d) return; e.preventDefault();
       d.split("").forEach(function (c, k) { boxes[k].value = c; });
       boxes[Math.min(d.length, 5)].focus();
       if (d.length === 6) $("f-code").requestSubmit();
     });
   });
-
   $("f-code").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var code = otpValue();
-    if (code.length !== 6) { $("e-code").textContent = ERRORS.invalid_input; return; }
-    var btn = $("b-code");
-    btn.disabled = true; btn.textContent = "در حال بررسی…";
+    if (code.length !== 6) { $("e-code").textContent = T("e_invalid_input"); return; }
+    var btn = $("b-code"); btn.disabled = true; btn.textContent = T("checking");
     post("/api/otp/verify", { email: email, code: code }).then(function (r) {
-      btn.disabled = false; btn.textContent = "ورود";
-      if (!r.ok) {
-        $("otp").classList.add("bad");
-        $("e-code").textContent = ERRORS[r.error] || ERRORS.network;
-        return;
-      }
-      store("sisi_token", r.token);
-      store("sisi_email", r.user.email);
-      enterHome(r.user.email);
+      btn.disabled = false; btn.textContent = T("login");
+      if (!r.ok) { $("otp").classList.add("bad"); $("e-code").textContent = T("e_" + r.error) !== "e_" + r.error ? T("e_" + r.error) : T("e_network"); return; }
+      store("sisi_token", r.token); store("sisi_email", r.user.email); window.sisiStart(r.user.email);
     });
   });
-
   $("b-back").addEventListener("click", function () { stopCountdown(); show("s-email"); $("email").focus(); });
   $("b-resend").addEventListener("click", function () { sendCode(email, $("b-resend"), $("e-code")); });
-
   function startCountdown() {
     stopCountdown();
-    var left = 60, b = $("b-resend");
-    b.disabled = true;
-    b.textContent = "ارسال دوباره (" + left + ")";
+    var left = 60, b = $("b-resend"); b.disabled = true; b.textContent = T("resend") + " (" + left + ")";
     timer = setInterval(function () {
       left--;
-      if (left <= 0) { stopCountdown(); b.disabled = false; b.textContent = "ارسال دوباره"; }
-      else b.textContent = "ارسال دوباره (" + left + ")";
+      if (left <= 0) { stopCountdown(); b.disabled = false; b.textContent = T("resend"); } else b.textContent = T("resend") + " (" + left + ")";
     }, 1000);
   }
   function stopCountdown() { if (timer) { clearInterval(timer); timer = null; } }
 
-  // ---- صفحه‌ی اصلی
-  function enterHome(addr) { window.sisiStart(addr); }
-
   window.sisiShow = show;
-  window.sisiLogout = function () {
-    store("sisi_token", null); store("sisi_email", null);
-    $("email").value = ""; show("s-email");
-  };
+  window.sisiLogout = function () { store("sisi_token", null); store("sisi_email", null); $("email").value = ""; show("s-email"); };
+  window.sisiRelabel = function () { var b = $("b-resend"); if (b && !timer) b.textContent = T("resend"); };
 
-  // شروع: اگر قبلاً وارد شده بود
-  if (store("sisi_token") && store("sisi_email")) enterHome(store("sisi_email"));
+  // اگر حاشیه‌های امن اندروید اعمال نشد، حاشیه‌ی احتیاطی می‌گذاریم تا زیر نوار وضعیت و دکمه‌های اندروید نرود
+  function insetsFallback() {
+    var native = window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform();
+    if (!native) return;
+    var p = document.createElement("div");
+    p.style.cssText = "position:fixed;top:0;left:0;visibility:hidden;padding-top:var(--sat);padding-bottom:var(--sab)";
+    document.body.appendChild(p);
+    var cs = getComputedStyle(p), top = parseFloat(cs.paddingTop) || 0, bot = parseFloat(cs.paddingBottom) || 0;
+    document.body.removeChild(p);
+    if (!top) document.documentElement.style.setProperty("--sat", "34px");
+    if (!bot) document.documentElement.style.setProperty("--sab", "48px");
+  }
+  insetsFallback();
+  window.applyLang();
+  if (store("sisi_token") && store("sisi_email")) window.sisiStart(store("sisi_email"));
 
-  if ("serviceWorker" in navigator) {
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0 && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
   }
 })();
