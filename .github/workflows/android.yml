@@ -1,4 +1,5 @@
 name: Build Android APK
+
 on:
   workflow_dispatch:
   release:
@@ -25,19 +26,39 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Add push notifications (only if google-services.json exists)
+        run: |
+          if [ -f google-services.json ]; then
+            npm install @capacitor/push-notifications@^8.0.0
+            echo "PUSH=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Create Android project
         run: npx cap add android
 
-      - name: Apply sisi icons and splash screen
+      - name: Firebase config
+        if: env.PUSH == '1'
+        run: cp google-services.json android/app/google-services.json
+
+      - name: Icons, splash and notification icon
         run: |
           python3 -m pip install pillow
           python3 scripts/apply_icons.py
 
+      - name: Version number and permanent signing key
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          SISI_KEYSTORE_B64: ${{ secrets.SISI_KEYSTORE_B64 }}
+        run: python3 scripts/patch_android.py
+
       - name: Sync web files
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: android
+        env:
+          SISI_STORE_PASS: ${{ secrets.SISI_STORE_PASS }}
+          SISI_KEY_ALIAS: ${{ secrets.SISI_KEY_ALIAS }}
         run: ./gradlew assembleDebug
 
       - name: Rename APK
