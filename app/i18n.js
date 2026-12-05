@@ -53,7 +53,28 @@
     pinShort: ["رمز باید ۴ تا ۶ رقم باشد.", "The passcode must be 4–6 digits."], pinWrong: ["رمز درست نیست.", "Wrong passcode."],
     pinMismatch: ["رمزها یکی نبود. دوباره شروع کن.", "Passcodes didn't match. Start again."],
     ok: ["تأیید", "OK"], cancel: ["انصراف", "Cancel"], fingerprint: ["اثر انگشت", "Fingerprint"],
-    bioReason: ["ورود به sisi", "Unlock sisi"]
+    bioReason: ["ورود به sisi", "Unlock sisi"],
+    netOff: ["اینترنت قطع است. پیام‌ها بعد از اتصال دوباره می‌رسند.", "No internet. Messages will arrive once you're back online."],
+    netServer: ["اتصال به سرور برقرار نیست. ممکن است شبکه‌ی فعلی سرویس را مسدود کرده باشد؛ شبکه را عوض کن.", "Can't reach the server. This network may be blocking the service; try another network."],
+    copy: ["کپی", "Copy"], delMe: ["حذف برای من", "Delete for me"], delAll: ["حذف برای هر دو طرف", "Delete for everyone"],
+    delChatMe: ["حذف گفتگو (فقط برای من)", "Delete chat (for me only)"], delChatAll: ["حذف گفتگو برای هر دو طرف", "Delete chat for everyone"],
+    delContact: ["حذف مخاطب", "Delete contact"], renameContact: ["تغییر نام مخاطب", "Rename contact"], secBtn: ["کد امنیتی گفتگو", "Chat security code"],
+    sure: ["مطمئنی؟ این کار برگشت‌پذیر نیست.", "Are you sure? This can't be undone."],
+    forgot: ["رمز را فراموش کردم", "Forgot passcode"], recover: ["کد ۶ رقمی ایمیلت را وارد کن", "Enter the 6-digit code from your email"],
+    lockRemoved: ["رمز قفل حذف شد. در تنظیمات می‌توانی رمز جدید بگذاری.", "Passcode removed. You can set a new one in Settings."],
+    bioReady: ["اثر انگشت آماده است.", "Fingerprint is ready."], bioNo: ["اثر انگشت در دسترس نیست", "Fingerprint isn't available"],
+    needPin: ["اول رمز قفل برنامه را تنظیم کن.", "Set an app passcode first."],
+    bioMissing: ["افزونه‌ی اثر انگشت در این نسخه نصب نیست.", "The fingerprint plugin isn't installed in this build."],
+    backupTitle: ["پشتیبان پیام‌ها", "Message backup"], backupBtn: ["ساخت پشتیبان از کلید پیام‌ها", "Back up message key"],
+    backupDone: ["پشتیبان ساخته شد. بعد از نصب دوباره، با رمز بازیابی پیام‌های قدیمی را می‌خوانی.", "Backup created. After reinstalling, your recovery password restores old messages."],
+    backupBar: ["⚠ از کلید پیام‌ها پشتیبان نگرفته‌ای؛ با حذف اپ پیام‌های قدیمی از دست می‌روند. اینجا را لمس کن.", "⚠ Your message key isn't backed up; reinstalling would lose old messages. Tap here."],
+    recCreateTitle: ["رمز بازیابی بساز", "Create a recovery password"],
+    recCreateLead: ["این رمز را فراموش نکن؛ جایی ذخیره نمی‌شود و بازیابی‌شدنی نیست. با آن بعد از نصب دوباره، پیام‌های قدیمی را می‌خوانی.", "Don't forget it — it isn't stored anywhere and can't be recovered. It lets you read old messages after reinstalling."],
+    recRestoreTitle: ["بازیابی پیام‌های قدیمی", "Restore old messages"],
+    recRestoreLead: ["برای این حساب پشتیبان وجود دارد. رمز بازیابی را وارد کن.", "A backup exists for this account. Enter your recovery password."],
+    recPh: ["رمز بازیابی (حداقل ۶ نویسه)", "Recovery password (6+ characters)"], recShort: ["رمز باید حداقل ۶ نویسه باشد.", "The password needs at least 6 characters."],
+    recWrong: ["رمز اشتباه است.", "Wrong password."], recSkip: ["رد کردن (بدون بازیابی)", "Skip (don't restore)"],
+    recFail: ["انجام نشد. دوباره امتحان کن.", "Failed. Please try again."]
   };
   var lang = "fa";
   try { lang = (JSON.parse(localStorage.getItem("sisi_ui")) || {}).lang || "fa"; } catch (e) {}

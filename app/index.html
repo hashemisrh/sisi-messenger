@@ -121,6 +121,21 @@
   #lk-in { text-align: center; letter-spacing: 8px; font-size: 24px; }
   .about p { white-space: pre-line; color: var(--muted); font-size: 15px; }
   .about a { color: var(--violet); direction: ltr; unicode-bidi: isolate; }
+  .neti { color: #2ECC71; display: grid; place-items: center; }
+  .neti .slash { display: none; }
+  .neti.off { color: #E74C3C; }
+  .neti.off .slash { display: block; }
+  .netbar { background: #C0392B; color: #fff; font-size: 13px; padding: 6px 14px; text-align: center; }
+  .netbar.warn { background: #D68910; cursor: pointer; }
+  #f-send { align-items: flex-end; }
+  #f-send .field { height: auto; min-height: 46px; max-height: 120px; padding: 10px 14px; resize: none; line-height: 1.5; font-family: inherit; }
+  .bub { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #sheet { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; }
+  .sh-back { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .sh-box { position: relative; width: 100%; max-width: 520px; margin: 0 auto; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px 16px calc(14px + var(--sab)); }
+  .sh-title { text-align: center; font-weight: 700; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; }
+  .sh-box .btn { height: 48px; margin-top: 8px; }
+  .btn.danger { color: var(--danger); }
   @media (prefers-reduced-motion: no-preference) {
     .screen.active .wrap { animation: rise .4s ease-out both; }
     @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -166,9 +181,12 @@
   <header class="top">
     <img class="ic" src="icons/icon.svg" alt="">
     <div class="who"><b>sisi</b></div>
+    <span class="neti" aria-label="network"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/><path class="slash" d="M3 3l18 18"/></svg></span>
     <button class="link" id="b-add" type="button" data-i="addContact"></button>
     <button class="link" id="b-set" type="button" data-i="settings"></button>
   </header>
+  <div class="netbar net" hidden></div>
+  <div class="netbar warn" id="bk-bar" hidden data-i="backupBar"></div>
   <form class="addbar" id="f-add" hidden>
     <input class="field" id="add-name" data-p="nameOpt" autocomplete="off" maxlength="40" style="direction:inherit;text-align:start">
     <input class="field" id="add-email" type="email" inputmode="email" data-p="friendEmail" autocomplete="off">
@@ -192,14 +210,16 @@
   <header class="top">
     <button class="link" id="b-cback" type="button" data-i="back"></button>
     <div class="who" id="c-who" style="cursor:pointer"><b id="c-name"></b><small id="c-sub"></small></div>
+    <span class="neti" aria-label="network"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/><path class="slash" d="M3 3l18 18"/></svg></span>
     <button class="link" id="b-ttl" type="button"></button>
-    <button class="link" id="b-fp" type="button" aria-label="key">🔑</button>
+    <button class="link" id="b-menu" type="button" aria-label="menu" style="font-size:22px;padding:2px 8px">⋮</button>
   </header>
+  <div class="netbar net" hidden></div>
   <div id="msgs"></div>
   <p class="error" id="e-chat" role="alert"></p>
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
-    <input class="field" id="msg" autocomplete="off" data-p="msgPh" maxlength="2000">
+    <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
     <button class="btn" type="submit" data-i="send"></button>
   </form>
 </main>
@@ -238,8 +258,11 @@
     <div class="lbl" data-i="lock"></div>
     <button class="btn alt" id="b-pin" type="button" style="margin-top:0"></button>
     <label class="chk" id="bio-row" hidden><input type="checkbox" id="bio"> <span data-i="bio"></span></label>
+    <p class="lead" id="st-bio" hidden style="margin:0;font-size:12px"></p>
     <p class="lead" id="st-fp" style="margin:14px 0 0;font-size:12px"></p>
 
+    <div class="lbl" data-i="backupTitle"></div>
+    <button class="btn alt" id="b-backup" type="button" style="margin-top:0"><span data-i="backupBtn"></span> <span id="st-backup"></span></button>
     <button class="btn alt" id="b-inv" type="button" data-i="invite"></button>
     <button class="btn alt" id="b-about" type="button" data-i="about"></button>
     <button class="btn alt" id="b-out" type="button" data-i="logout"></button>
@@ -262,6 +285,17 @@
   </div>
 </main>
 
+<main class="screen" id="s-rec">
+  <form class="wrap" id="f-rec" novalidate>
+    <h1 id="rec-title" style="font-size:24px"></h1>
+    <p class="lead" id="rec-lead"></p>
+    <input class="field" id="rec-in" type="password" autocomplete="new-password" data-p="recPh" style="direction:inherit;text-align:start">
+    <p class="error" id="e-rec" role="alert"></p>
+    <button class="btn" type="submit" data-i="ok"></button>
+    <button class="link" id="rec-skip" type="button" style="margin-top:8px"></button>
+  </form>
+</main>
+
 <main class="screen" id="lock">
   <form class="wrap" id="f-lock" novalidate>
     <img class="logo" src="icons/icon.svg" alt="sisi">
@@ -273,8 +307,14 @@
       <button class="link" id="lk-bio" type="button" data-i="fingerprint"></button>
       <button class="link" id="lk-cancel" type="button" data-i="cancel"></button>
     </div>
+    <button class="link" id="lk-forgot" type="button" data-i="forgot" style="margin-top:8px"></button>
   </form>
 </main>
+
+<div id="sheet" hidden>
+  <div class="sh-back" id="sh-back"></div>
+  <div class="sh-box"><div class="sh-title" id="sh-title"></div><div id="sh-btns"></div><button class="btn alt" id="sh-cancel" type="button" data-i="cancel"></button></div>
+</div>
 
 <script src="i18n.js"></script>
 <script src="chat.js"></script>
@@ -283,7 +323,7 @@
   "use strict";
   var API = window.SISI_API = "https://sisi-api.hashemisrh-temp1.workers.dev";
   var $ = function (id) { return document.getElementById(id); };
-  var SCREENS = ["s-email", "s-code", "home", "chat", "settings", "about", "lock"];
+  var SCREENS = ["s-email", "s-code", "home", "chat", "settings", "about", "lock", "s-rec"];
 
   function store(key, val) {
     try { if (val === null) localStorage.removeItem(key); else if (val !== undefined) localStorage.setItem(key, val); else return localStorage.getItem(key); } catch (e) {}

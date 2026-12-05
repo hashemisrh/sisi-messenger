@@ -121,4 +121,31 @@ for f in glob.glob(f"{RES}/**/splash.png", recursive=True):
     canvas.alpha_composite(small, ((w - s) // 2, (h - s) // 2))
     canvas.convert("RGB").save(f)
     count += 1
+
+# Notification small icon (white silhouette) + manifest entries for push notifications
+def stat_icon(size, ss=4):
+    N = size * ss; k = N / 512
+    img = Image.new("RGBA", (N, N), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    P = lambda p: (p[0] * k, (p[1] - 2) * k)
+    x0, y0 = P((106, 96)); x1, y1 = P((406, 356))
+    d.rounded_rectangle([x0, y0, x1, y1], radius=80 * k, fill=(255, 255, 255, 255))
+    d.polygon([P((160, 330)), P((232, 330)), P((232, 356)), P((160, 420))], fill=(255, 255, 255, 255))
+    pts = (bez((322, 180), (322, 146), (190, 146), (190, 200)) + bez((190, 200), (190, 252), (322, 228), (322, 280)) + bez((322, 280), (322, 332), (190, 332), (190, 292)))
+    r = 16 * k
+    for (x, y) in pts:
+        cx, cy = P((x, y)); d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0, 0, 0, 0))
+    return img.resize((size, size), Image.LANCZOS)
+
+for dens, s_ in {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}.items():
+    save(stat_icon(s_), f"{RES}/drawable-{dens}/ic_stat_sisi.png")
+
+MAN = "android/app/src/main/AndroidManifest.xml"
+if os.path.exists(MAN):
+    m = open(MAN, encoding="utf-8").read()
+    if "ic_stat_sisi" not in m and "</application>" in m:
+        m = m.replace("</application>", '    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_sisi" />\n    </application>', 1)
+        if "POST_NOTIFICATIONS" not in m:
+            m = m.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
+        open(MAN, "w", encoding="utf-8").write(m)
+        print("manifest patched for notifications")
 print(f"icons written, {count} splash images replaced")

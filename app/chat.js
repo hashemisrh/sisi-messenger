@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.3.0", API = "";
+  var VERSION = "0.4.0", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var TTL = [0, 3600, 86400];
@@ -49,6 +49,7 @@
     $("sel-lang").value = U.lang; $("sel-theme").value = U.theme;
     if (window.sisiRelabel) window.sisiRelabel();
     swatches();
+    drawNet(); drawBackupBar();
     if (S.id) { render(); if (S.peer) headChat(); }
   }
   function img(file, max, q, sq) {
@@ -92,15 +93,34 @@
       });
     });
   }
-  function ensureKeys() {
-    return kv("kp:" + S.email).then(function (kp) {
-      if (kp) return kp;
-      return crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]).then(function (k) {
-        return crypto.subtle.exportKey("raw", k.publicKey).then(function (raw) {
-          var o = { priv: k.privateKey, pub: b64(raw) };
-          return kv("kp:" + S.email, o).then(function () { return o; });
-        });
+  function newKeys() {
+    return crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]).then(function (k) {
+      return crypto.subtle.exportKey("raw", k.publicKey).then(function (raw) {
+        var o = { priv: k.privateKey, pub: b64(raw) };
+        return kv("kp:" + S.email, o).then(function () { return o; });
       });
+    });
+  }
+  function wrapKey(pw, salt) {
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (k) {
+      return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: salt, iterations: 200000 }, k, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+  // پشتیبان رمزشده با رمز بازیابی؛ سرور فقط یک متن نامفهوم نگه می‌دارد
+  function makeBackup(pw) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    return Promise.all([wrapKey(pw, salt), crypto.subtle.exportKey("pkcs8", S.kp.priv)]).then(function (a) {
+      var plain = new TextEncoder().encode(JSON.stringify({ k: b64(a[1]), p: S.kp.pub }));
+      return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, a[0], plain);
+    }).then(function (ct) { return b64(salt) + "." + b64(iv) + "." + b64(ct); });
+  }
+  function openBackup(pw, blob) {
+    var p = String(blob).split(".");
+    return wrapKey(pw, unb64(p[0])).then(function (k) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(p[1]) }, k, unb64(p[2]));
+    }).then(function (pt) {
+      var o = JSON.parse(new TextDecoder().decode(pt));
+      return crypto.subtle.importKey("pkcs8", unb64(o.k), { name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]).then(function (priv) { return { priv: priv, pub: o.p }; });
     });
   }
   function shared(peerPub) {
@@ -129,12 +149,24 @@
   }
   //#end
 
-  function api(m, p, b) {
-    return fetch(API + p, { method: m, headers: { "content-type": "application/json", authorization: "Bearer " + S.token }, body: b ? JSON.stringify(b) : undefined })
-      .then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: "network" }; })
-      .then(function (r) { if (r.error === "unauthorized") out(); return r; });
+  var NET = { fails: 0, off: false };
+  function drawNet() {
+    var off = NET.off || !navigator.onLine;
+    Array.prototype.forEach.call(document.querySelectorAll(".neti"), function (n) { n.classList.toggle("off", off); });
+    Array.prototype.forEach.call(document.querySelectorAll(".netbar.net"), function (n) { n.hidden = !off; n.textContent = navigator.onLine ? T("netServer") : T("netOff"); });
   }
+  function netState(ok) { NET.fails = ok ? 0 : NET.fails + 1; NET.off = NET.fails >= 2; drawNet(); }
+  window.addEventListener("online", function () { NET.fails = 0; NET.off = false; drawNet(); if (S.id) sync(); });
+  window.addEventListener("offline", drawNet);
+  function req(m, p, b, auth) {
+    var ctl = window.AbortController ? new AbortController() : null, to = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
+    var h = { "content-type": "application/json" }; if (auth) h.authorization = "Bearer " + S.token;
+    return fetch(API + p, { method: m, headers: h, body: b ? JSON.stringify(b) : undefined, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { clearTimeout(to); netState(true); return r; }, function () { clearTimeout(to); netState(false); return { ok: false, error: "network" }; });
+  }
+  function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
+  function anon(p, b) { return req("POST", p, b, false); }
   function out() { clearTimeout(S.timer); S.id = ""; window.sisiLogout(); }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return S.names[c.id] || c.email; }
@@ -150,7 +182,8 @@
   function leaveChat() { S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   window.addEventListener("popstate", function () {
     if (!S.id) return;
-    if (S.cur === "about") go("settings");
+    if (S.cur === "s-rec" && REC.mode === "create") go(REC.from || "home");
+    else if (S.cur === "about") go("settings");
     else if (S.cur === "chat") leaveChat();
     else if (S.cur === "settings") go("home");
   });
@@ -162,7 +195,11 @@
   var Bio = null;
   try { if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) Bio = Capacitor.registerPlugin("BiometricAuthNative"); } catch (e) {}
   var lock = function () { return ls("sisi_lock"); };
-  function bioOK() { return Bio ? Bio.checkBiometry().then(function (r) { return !!r.isAvailable; }).catch(function () { return false; }) : Promise.resolve(false); }
+  function bioInfo() {
+    if (!Bio) return Promise.resolve({ ok: false, msg: T("bioMissing") });
+    return Bio.checkBiometry().then(function (r) { return r.isAvailable ? { ok: true, msg: T("bioReady") } : { ok: false, msg: T("bioNo") + (r.reason ? " (" + r.reason + ")" : "") }; })
+      .catch(function (e) { return { ok: false, msg: T("bioNo") + " (" + ((e && (e.message || e.code)) || "?") + ")" }; });
+  }
   function bioAuth() {
     return Bio.authenticate({ reason: T("bioReason"), cancelTitle: T("cancel"), allowDeviceCredential: false, androidTitle: T("bio") })
       .then(function () { return true; }).catch(function () { return false; });
@@ -177,16 +214,31 @@
     LM.mode = mode; LM.done = done; LM.first = "";
     $("lk-in").value = ""; $("lk-err").textContent = ""; $("lk-title").textContent = T(mode);
     var useBio = mode === "unlock" && lock() && lock().bio && Bio;
-    $("lk-bio").hidden = !useBio; $("lk-cancel").hidden = mode === "unlock";
+    $("lk-bio").hidden = !useBio; $("lk-cancel").hidden = mode === "unlock"; $("lk-forgot").hidden = mode !== "unlock";
     window.sisiShow("lock");
     if (useBio) tryBio(); else $("lk-in").focus();
   }
   function tryBio() { bioAuth().then(function (ok) { if (ok) LM.done(); }); }
   $("lk-bio").addEventListener("click", tryBio);
-  $("lk-cancel").addEventListener("click", function () { go("settings"); });
+  $("lk-cancel").addEventListener("click", function () { if (LM.mode === "recover") lockUI("unlock", LM.done); else go("settings"); });
+  $("lk-forgot").addEventListener("click", function () {
+    var d = LM.done; $("lk-err").textContent = "";
+    anon("/api/otp/request", { email: S.email }).then(function (r) {
+      if (!r.ok) { $("lk-err").textContent = errText(r.error); return; }
+      lockUI("recover", d);
+    });
+  });
   $("f-lock").addEventListener("submit", function (e) {
     e.preventDefault();
     var pin = digits($("lk-in").value), err = $("lk-err");
+    if (LM.mode === "recover") {
+      anon("/api/otp/verify", { email: S.email, code: pin }).then(function (r) {
+        if (!r.ok) { err.textContent = errText(r.error); return; }
+        S.token = r.token; try { localStorage.setItem("sisi_token", r.token); } catch (x) {}
+        ls("sisi_lock", null); alert(T("lockRemoved")); LM.done();
+      });
+      return;
+    }
     if (pin.length < 4) { err.textContent = T("pinShort"); return; }
     if (LM.mode === "unlock") {
       pbk(pin, lock().salt).then(function (h) { if (h === lock().hash) LM.done(); else { err.textContent = T("pinWrong"); $("lk-in").value = ""; } });
@@ -213,8 +265,10 @@
   }
   function openSettings(replace) {
     $("st-email").textContent = S.email; drawProfile(); refreshText();
-    $("bio-row").hidden = true;
-    if (lock()) bioOK().then(function (ok) { $("bio-row").hidden = !ok; $("bio").checked = !!(lock() && lock().bio); });
+    var native = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+    $("bio-row").hidden = !native; $("st-bio").hidden = !native; $("bio").checked = !!(lock() && lock().bio);
+    if (native) bioInfo().then(function (i) { $("st-bio").textContent = i.msg; $("bio").disabled = !i.ok; });
+    $("st-backup").textContent = S.hasBackup ? "✓" : "";
     fp(S.kp.pub, S.kp.pub).then(function (f) { $("st-fp").textContent = T("myKey") + f; });
     if (replace) go("settings"); else nav("settings");
   }
@@ -223,11 +277,11 @@
   $("b-pin").addEventListener("click", function () { if (lock()) { ls("sisi_lock", null); openSettings(true); } else lockUI("set1", null); });
   $("bio").addEventListener("change", function () {
     var c = $("bio").checked, l = lock();
-    if (!l) return;
+    if (!l) { $("bio").checked = false; alert(T("needPin")); return; }
     if (!c) { l.bio = false; ls("sisi_lock", l); return; }
     bioAuth().then(function (ok) { l.bio = ok; ls("sisi_lock", l); $("bio").checked = ok; });
   });
-  $("b-out").addEventListener("click", function () { api("POST", "/api/logout").then(out); });
+  $("b-out").addEventListener("click", function () { api("POST", "/api/logout", { pushToken: S.pushToken || "" }).then(out); });
   $("sel-lang").addEventListener("change", function () { U.lang = $("sel-lang").value; saveUI(); refreshText(); });
   $("sel-theme").addEventListener("change", function () { U.theme = $("sel-theme").value; saveUI(); applyUI(); });
   $("b-av").addEventListener("click", function () { $("f-av").click(); });
@@ -253,7 +307,11 @@
 
   // ---------- مخاطبان و فهرست ----------
   function loadContacts() {
-    return api("GET", "/api/contacts").then(function (r) { if (r.ok) r.contacts.forEach(function (c) { S.contacts[c.id] = c; }); });
+    return api("GET", "/api/contacts").then(function (r) {
+      if (!r.ok) return;
+      var m = {}; r.contacts.forEach(function (c) { m[c.id] = c; });
+      S.contacts = m; ls("c:" + S.email, m);
+    });
   }
   function msgsOf(id) {
     return Object.keys(S.msgs).map(function (k) { return S.msgs[k]; }).filter(function (m) { return m.peer === id; }).sort(function (a, b) { return a.ts - b.ts; });
@@ -302,12 +360,74 @@
     loadContacts().then(function () { if (S.peer === id) { headChat(); $("e-chat").textContent = S.contacts[id].publicKey ? "" : T("noKey"); } });
     markRead();
   }
-  $("c-who").addEventListener("click", function () {
+  function renameContact() {
     var c = S.contacts[S.peer]; if (!c) return;
     var n = prompt(T("rename"), S.names[c.id] || "");
     if (n === null) return;
     n = n.trim(); if (n) S.names[c.id] = n; else delete S.names[c.id];
     ls("n:" + S.email, S.names); headChat(); render();
+  }
+  $("c-who").addEventListener("click", renameContact);
+
+  function sheet(title, items) {
+    $("sh-title").textContent = title || ""; var box = $("sh-btns"); box.textContent = "";
+    items.forEach(function (it) {
+      var b = el("button", "btn alt" + (it[2] ? " danger" : ""), it[0]); b.type = "button";
+      b.addEventListener("click", function () { $("sheet").hidden = true; it[1](); }); box.appendChild(b);
+    });
+    $("sheet").hidden = false;
+  }
+  $("sh-cancel").addEventListener("click", function () { $("sheet").hidden = true; });
+  $("sh-back").addEventListener("click", function () { $("sheet").hidden = true; });
+  function hold(b, m) {
+    var tm;
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); msgMenu(m); });
+    b.addEventListener("touchstart", function () { tm = setTimeout(function () { msgMenu(m); }, 500); }, { passive: true });
+    ["touchend", "touchmove", "touchcancel"].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(tm); }, { passive: true }); });
+  }
+  function msgMenu(m) {
+    sheet("", [
+      [T("copy"), function () { if (navigator.clipboard) navigator.clipboard.writeText(m.text); }],
+      [T("delMe"), function () { delMsg(m, "me"); }, true],
+      [T("delAll"), function () { delMsg(m, "all"); }, true]
+    ]);
+  }
+  function delMsg(m, scope) {
+    api("POST", "/api/messages/delete", { ids: [m.id], scope: scope }).then(function (r) {
+      if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
+      delete S.msgs[m.id]; save(); render();
+    });
+  }
+  function purgeLocal(id) { Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].peer === id) delete S.msgs[k]; }); save(); }
+  function delChat(scope) {
+    var id = S.peer; if (!confirm(T("sure"))) return;
+    api("POST", "/api/chats/delete", { peer: id, scope: scope }).then(function (r) {
+      if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
+      purgeLocal(id); history.back();
+    });
+  }
+  function delContact() {
+    var id = S.peer; if (!confirm(T("sure"))) return;
+    api("POST", "/api/chats/delete", { peer: id, scope: "me" }).then(function () { return api("POST", "/api/contacts/delete", { id: id }); }).then(function (r) {
+      if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
+      purgeLocal(id); delete S.contacts[id]; delete S.names[id];
+      ls("n:" + S.email, S.names); ls("c:" + S.email, S.contacts); history.back();
+    });
+  }
+  function showSec() {
+    var c = S.contacts[S.peer];
+    if (!c || !c.publicKey) return;
+    fp(S.kp.pub, c.publicKey).then(function (f) { alert(T("secCode") + "\n\n" + f + "\n\n" + T("secHint")); });
+  }
+  $("b-menu").addEventListener("click", function () {
+    var c = S.contacts[S.peer]; if (!c) return;
+    sheet(dname(c), [
+      [T("renameContact"), renameContact],
+      [T("secBtn"), showSec],
+      [T("delChatMe"), function () { delChat("me"); }, true],
+      [T("delChatAll"), function () { delChat("all"); }, true],
+      [T("delContact"), delContact, true]
+    ]);
   });
   function renderChat() {
     var box = $("msgs"), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -317,24 +437,22 @@
       t.dir = "auto"; b.appendChild(t);
       var meta = el("div", "meta", new Date(m.ts).toLocaleTimeString(getLang() === "en" ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
       if (m.out) meta.appendChild(el("span", "tick" + (m.read ? " read" : ""), m.del || m.read ? " ✓✓" : " ✓"));
-      b.appendChild(meta); box.appendChild(b);
+      b.appendChild(meta); hold(b, m); box.appendChild(b);
     });
     if (near || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = "1"; }
   }
   $("b-ttl").addEventListener("click", function () { S.ttl = (S.ttl + 1) % 3; $("b-ttl").textContent = T("ttl" + S.ttl); });
-  $("b-fp").addEventListener("click", function () {
-    var c = S.contacts[S.peer];
-    if (!c || !c.publicKey) return;
-    fp(S.kp.pub, c.publicKey).then(function (f) { alert(T("secCode") + "\n\n" + f + "\n\n" + T("secHint")); });
-  });
+  function grow() { var m = $("msg"); m.style.height = "auto"; m.style.height = Math.min(m.scrollHeight, 120) + "px"; }
+  $("msg").addEventListener("input", grow);
+  $("msg").addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("f-send").requestSubmit(); } });
   $("f-send").addEventListener("submit", function (e) {
     e.preventDefault();
     var t = $("msg").value.trim(), c = S.contacts[S.peer];
     if (!t || !c) return;
     if (!c.publicKey) { $("e-chat").textContent = T("noKey"); return; }
-    $("msg").value = ""; $("msg").focus();
+    $("msg").value = ""; grow(); $("msg").focus();
     enc(c.publicKey, t).then(function (ct) { return api("POST", "/api/messages", { to: c.id, ciphertext: ct, ttlSeconds: TTL[S.ttl] }); }).then(function (r) {
-      if (!r.ok) { $("msg").value = t; $("e-chat").textContent = T("sendFail"); return; }
+      if (!r.ok) { $("msg").value = t; grow(); $("e-chat").textContent = T("sendFail"); return; }
       $("e-chat").textContent = "";
       S.msgs[r.id] = { id: r.id, peer: c.id, out: true, text: t, ts: r.createdAt, exp: TTL[S.ttl] ? r.createdAt + TTL[S.ttl] * 1000 : null };
       save(); render(); setTimeout(sync, 700);
@@ -355,9 +473,12 @@
     S.busy = true;
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
       if (!r.ok) return;
+      var changed = false;
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
-        if (old) { old.del = m.deliveredAt; old.read = m.readAt; return null; }
+        if (m.deletedAt) { if (old) { delete S.msgs[m.id]; changed = true; } return null; }
+        if (old) { if (old.del !== m.deliveredAt || old.read !== m.readAt) { old.del = m.deliveredAt; old.read = m.readAt; changed = true; } return null; }
+        changed = true;
         var need = S.contacts[peer] ? Promise.resolve() : loadContacts();
         return need.then(function () {
           var c = S.contacts[peer];
@@ -368,7 +489,9 @@
       });
       return Promise.all(jobs).then(function () {
         r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
-        save(); render(); markRead();
+        if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
+        markRead();
+        if (r.messages.length >= 200) setTimeout(sync, 50);
       });
     }).then(function () { S.busy = false; }, function () { S.busy = false; });
   }
@@ -378,19 +501,67 @@
   }
 
   // ---------- شروع ----------
-  function boot() {
-    go("home");
+  var REC = { mode: "create", done: null, from: "home" };
+  function recUI(mode, done) {
+    REC.mode = mode; REC.done = done;
+    $("rec-in").value = ""; $("e-rec").textContent = "";
+    $("rec-title").textContent = T(mode === "create" ? "recCreateTitle" : "recRestoreTitle");
+    $("rec-lead").textContent = T(mode === "create" ? "recCreateLead" : "recRestoreLead");
+    $("rec-skip").textContent = mode === "create" ? T("cancel") : T("recSkip");
+    window.sisiShow("s-rec"); $("rec-in").focus();
+  }
+  function startBackup() { REC.from = S.cur; history.pushState({ s: "rec" }, ""); S.cur = "s-rec"; recUI("create", null); }
+  $("b-backup").addEventListener("click", startBackup);
+  $("bk-bar").addEventListener("click", startBackup);
+  function drawBackupBar() { $("bk-bar").hidden = !S.id || S.hasBackup; }
+  $("rec-skip").addEventListener("click", function () { if (REC.mode === "restore") REC.done(null); else history.back(); });
+  $("f-rec").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var pw = $("rec-in").value, err = $("e-rec"); err.textContent = "";
+    if (pw.length < 6) { err.textContent = T("recShort"); return; }
+    if (REC.mode === "create") {
+      makeBackup(pw).then(function (blob) { return api("PUT", "/api/keybackup", { backup: blob }); }).then(function (r) {
+        if (!r.ok) { err.textContent = T("recFail"); return; }
+        S.hasBackup = true; drawBackupBar(); alert(T("backupDone")); history.back();
+      }, function () { err.textContent = T("recFail"); });
+    } else {
+      api("GET", "/api/keybackup").then(function (r) {
+        if (!r.ok || !r.backup) { err.textContent = T("recFail"); return; }
+        return openBackup(pw, r.backup).then(function (kp) { return kv("kp:" + S.email, kp).then(function () { REC.done(kp); }); }, function () { err.textContent = T("recWrong"); });
+      });
+    }
+  });
+  function getKeys(hasBackup) {
+    return kv("kp:" + S.email).then(function (kp) {
+      if (kp) return kp;
+      return (hasBackup ? new Promise(function (res) { recUI("restore", res); }) : Promise.resolve(null)).then(function (k2) { return k2 || newKeys(); });
+    });
+  }
+  function setupPush() {
+    if (S.pushSet) return; S.pushSet = true;
+    try {
+      if (!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("PushNotifications"))) return;
+      var P = Capacitor.registerPlugin("PushNotifications");
+      P.addListener("registration", function (t) { S.pushToken = t.value; api("POST", "/api/push", { token: t.value }); });
+      P.createChannel({ id: "messages", name: "Messages", description: "New messages", importance: 4, visibility: 1 }).catch(function () {});
+      P.requestPermissions().then(function (r) { if (r.receive === "granted") P.register(); }).catch(function () {});
+    } catch (e) {}
+  }
+  function boot(again) {
+    if (!again) go("home");
+    render(); drawNet();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     api("GET", "/api/me").then(function (r) {
-      if (!r.ok) return;
-      S.id = r.user.id; S.avatar = r.user.avatar || "";
-      return ensureKeys().then(function (kp) {
+      if (!r.ok) { if (r.error === "network") setTimeout(function () { boot(true); }, 4000); return; }
+      S.id = r.user.id; S.avatar = r.user.avatar || ""; S.hasBackup = !!r.user.hasBackup;
+      return getKeys(S.hasBackup).then(function (kp) {
         S.kp = kp; return api("PUT", "/api/key", { publicKey: kp.pub });
-      }).then(loadContacts).then(function () { render(); sync(); loop(); });
+      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); sync(); loop(); setupPush(); });
     });
   }
   window.sisiStart = function (email) {
     S.email = email; S.token = localStorage.getItem("sisi_token") || "";
-    S.msgs = ls("m:" + email) || {}; S.since = ls("s:" + email) || 0; S.names = ls("n:" + email) || {}; S.contacts = {};
+    S.msgs = ls("m:" + email) || {}; S.since = ls("s:" + email) || 0; S.names = ls("n:" + email) || {}; S.contacts = ls("c:" + email) || {};
     API = window.SISI_API; refreshText();
     if (lock()) lockUI("unlock", boot); else boot();
   };
