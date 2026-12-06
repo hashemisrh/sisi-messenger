@@ -136,6 +136,9 @@
   .sh-title { text-align: center; font-weight: 700; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; }
   .sh-box .btn { height: 48px; margin-top: 8px; }
   .btn.danger { color: var(--danger); }
+  #zoom { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
+  #zoom img { width: min(92vw, 80vh); height: min(92vw, 80vh); object-fit: cover; border-radius: 24px; }
+  .av img, #st-av img { cursor: zoom-in; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
@@ -212,6 +215,7 @@
 <main class="screen" id="chat">
   <header class="top">
     <button class="link" id="b-cback" type="button" data-i="back"></button>
+    <span id="c-av" style="display:flex;cursor:pointer"></span>
     <div class="who" id="c-who" style="cursor:pointer"><b id="c-name"></b><small id="c-sub"></small></div>
     <span class="neti" aria-label="network"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/><path class="slash" d="M3 3l18 18"/></svg></span>
     <button class="link" id="b-ttl" type="button"></button>
@@ -289,6 +293,7 @@
     <img class="logo" src="icons/icon.svg" alt="sisi" style="margin-top:24px">
     <h1 style="font-size:24px">sisi Messenger</h1>
     <p id="ab-ver"></p>
+    <p id="ab-diag" dir="ltr" style="font-size:12px;text-align:start;direction:ltr"></p>
     <p data-i="aboutText"></p>
     <p><span data-i="devBy"></span> S.Reza Hashemi<br><a href="mailto:Hashemi.srh@gmail.com">HASHEMI.SRH@GMAIL.COM</a></p>
     <button class="link" id="b-aback" type="button" data-i="back"></button>
@@ -320,6 +325,8 @@
     <button class="link" id="lk-forgot" type="button" data-i="forgot" style="margin-top:8px"></button>
   </form>
 </main>
+
+<div id="zoom" hidden><img id="zoom-img" alt=""></div>
 
 <div id="sheet" hidden>
   <div class="sh-back" id="sh-back"></div>

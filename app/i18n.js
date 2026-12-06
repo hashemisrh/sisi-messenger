@@ -64,7 +64,7 @@
     lockRemoved: ["رمز قفل حذف شد. در تنظیمات می‌توانی رمز جدید بگذاری.", "Passcode removed. You can set a new one in Settings."],
     bioReady: ["اثر انگشت آماده است.", "Fingerprint is ready."], bioNo: ["اثر انگشت در دسترس نیست", "Fingerprint isn't available"],
     needPin: ["اول رمز قفل برنامه را تنظیم کن.", "Set an app passcode first."],
-    bioMissing: ["افزونه‌ی اثر انگشت در این نسخه نصب نیست.", "The fingerprint plugin isn't installed in this build."],
+    bioMissing: ["بخش اندرویدی (native) در این بیلد اجرا نشده؛ فایل workflow یا پوشه‌ی native را بررسی کن.", "The native Android part is missing from this build; check the workflow file and the native folder."],
     backupTitle: ["پشتیبان پیام‌ها", "Message backup"], backupBtn: ["ساخت پشتیبان از کلید پیام‌ها", "Back up message key"],
     backupDone: ["پشتیبان ساخته شد. بعد از نصب دوباره، با رمز بازیابی پیام‌های قدیمی را می‌خوانی.", "Backup created. After reinstalling, your recovery password restores old messages."],
     backupBar: ["⚠ از کلید پیام‌ها پشتیبان نگرفته‌ای؛ با حذف اپ پیام‌های قدیمی از دست می‌روند. اینجا را لمس کن.", "⚠ Your message key isn't backed up; reinstalling would lose old messages. Tap here."],

@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.0", API = "";
+  var VERSION = "0.5.1", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -47,6 +47,7 @@
     $("b-pin").textContent = lock() ? T("removeLock") : T("setLock");
     $("b-ttl").textContent = T("ttl" + S.ttl);
     $("ab-ver").textContent = T("version") + " " + VERSION;
+    $("ab-diag").textContent = "app " + VERSION + " | native: " + IS_NATIVE + " | SisiNative: " + !!Nat;
     $("sel-lang").value = U.lang; $("sel-theme").value = U.theme;
     if (window.sisiRelabel) window.sisiRelabel();
     swatches();
@@ -171,9 +172,11 @@
   function out() { clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return S.names[c.id] || c.email; }
+  function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
+  $("zoom").addEventListener("click", function () { $("zoom").hidden = true; });
   function avEl(c, big) {
     var a = el("div", "av" + (big ? " big" : ""));
-    if (c.avatar) { var i = el("img"); i.src = c.avatar; i.alt = ""; a.appendChild(i); } else a.textContent = (dname(c)[0] || "?").toUpperCase();
+    if (c.avatar) { var i = el("img"); i.src = c.avatar; i.alt = ""; a.appendChild(i); a.addEventListener("click", function (e) { e.stopPropagation(); zoomAvatar(c.avatar); }); } else a.textContent = (dname(c)[0] || "?").toUpperCase();
     return a;
   }
 
@@ -183,6 +186,7 @@
   function leaveChat() { S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
+    if (!$("zoom").hidden) { $("zoom").hidden = true; return true; }
     if (!$("sheet").hidden) { $("sheet").hidden = true; return true; }
     if ($("s-code").classList.contains("active")) { $("b-back").click(); return true; }
     if (!S.id) return false;
@@ -195,12 +199,7 @@
   }
   window.addEventListener("popstate", function () { goBack(); });
   ["b-cback", "b-cback2", "b-sback", "b-sback0", "b-aback", "b-aback0"].forEach(function (id) { $(id).addEventListener("click", goBack); });
-  try {
-    if (IS_NATIVE && Capacitor.isPluginAvailable("App")) {
-      var AppP = Capacitor.registerPlugin("App");
-      AppP.addListener("backButton", function () { if (!goBack()) AppP.exitApp(); });
-    }
-  } catch (e) {}
+  window.sisiBack = function () { return goBack(); };
 
   // ---------- قفل برنامه ----------
   var Nat = null;
@@ -272,7 +271,7 @@
   // ---------- تنظیمات ----------
   function drawProfile() {
     var a = $("st-av"); a.textContent = "";
-    if (S.avatar) { var i = el("img"); i.src = S.avatar; i.alt = ""; a.appendChild(i); } else a.textContent = (S.email[0] || "?").toUpperCase();
+    if (S.avatar) { var i = el("img"); i.src = S.avatar; i.alt = ""; i.addEventListener("click", function () { zoomAvatar(S.avatar); }); a.appendChild(i); } else a.textContent = (S.email[0] || "?").toUpperCase();
     $("b-avrm").hidden = !S.avatar;
   }
   function openSettings(replace) {
@@ -301,7 +300,7 @@
   $("b-av").addEventListener("click", function () { $("f-av").click(); });
   $("f-av").addEventListener("change", function () {
     var f = $("f-av").files[0]; if (!f) return;
-    img(f, 160, 0.75, true).then(function (d) { return api("PUT", "/api/profile", { avatar: d }).then(function (r) { if (r.ok) { S.avatar = d; drawProfile(); } }); });
+    img(f, 320, 0.7, true).then(function (d) { return api("PUT", "/api/profile", { avatar: d }).then(function (r) { if (r.ok) { S.avatar = d; drawProfile(); } }); });
     $("f-av").value = "";
   });
   $("b-avrm").addEventListener("click", function () { api("PUT", "/api/profile", { avatar: "" }).then(function (r) { if (r.ok) { S.avatar = ""; drawProfile(); } }); });
@@ -367,7 +366,7 @@
   // ---------- گفتگو ----------
   function headChat() {
     var c = S.contacts[S.peer]; if (!c) return;
-    $("c-name").textContent = dname(c); $("c-sub").textContent = c.email; $("b-ttl").textContent = T("ttl" + S.ttl);
+    $("c-name").textContent = dname(c); $("c-sub").textContent = c.email; $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
   }
   function openChat(id) {
     S.peer = id; $("e-chat").textContent = ""; headChat(); nav("chat"); renderChat();

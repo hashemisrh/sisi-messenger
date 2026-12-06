@@ -1,9 +1,14 @@
 # Adds the native Android pieces (background message listener, fingerprint) to the generated Capacitor project.
 import json, os, re, shutil, sys
 
+if not os.path.isdir("native"):
+    sys.exit("ERROR: the 'native' folder is missing from the repository. Upload it to GitHub and run again.")
 app_id = json.load(open("capacitor.config.json"))["appId"]
 dest = os.path.join("android/app/src/main/java", *app_id.split("."))
 os.makedirs(dest, exist_ok=True)
+for old in ("MainActivity.kt",):
+    if os.path.exists(os.path.join(dest, old)):
+        os.remove(os.path.join(dest, old)); print("removed template", old)
 for f in os.listdir("native"):
     if f.endswith(".java"):
         src = open(os.path.join("native", f), encoding="utf-8").read()
@@ -38,3 +43,8 @@ if "androidx.biometric" not in g:
         sys.exit("could not find dependencies { in build.gradle")
 open(G, "w", encoding="utf-8").write(g)
 print("native pieces added")
+
+main = open(os.path.join(dest, "MainActivity.java"), encoding="utf-8").read()
+if "registerPlugin(SisiNativePlugin.class)" not in main:
+    sys.exit("ERROR: MainActivity was not replaced")
+print("verified: native plugin is registered in MainActivity")
