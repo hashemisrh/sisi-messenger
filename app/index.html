@@ -136,6 +136,9 @@
   .sh-title { text-align: center; font-weight: 700; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; }
   .sh-box .btn { height: 48px; margin-top: 8px; }
   .btn.danger { color: var(--danger); }
+  .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
+  .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
+  html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
   @media (prefers-reduced-motion: no-preference) {
     .screen.active .wrap { animation: rise .4s ease-out both; }
     @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -220,7 +223,7 @@
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
     <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
-    <button class="btn" type="submit" data-i="send"></button>
+    <button class="sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
   </form>
 </main>
 
@@ -260,6 +263,13 @@
     <label class="chk" id="bio-row" hidden><input type="checkbox" id="bio"> <span data-i="bio"></span></label>
     <p class="lead" id="st-bio" hidden style="margin:0;font-size:12px"></p>
     <p class="lead" id="st-fp" style="margin:14px 0 0;font-size:12px"></p>
+
+    <div id="notif-box" hidden>
+      <div class="lbl" data-i="notifTitle"></div>
+      <select class="field" id="sel-notif"><option value="0" data-i="notifOff"></option><option value="30" data-i="notif30"></option><option value="60" data-i="notif60"></option><option value="300" data-i="notif300"></option></select>
+      <button class="btn alt" id="b-batt" type="button" data-i="battBtn" hidden></button>
+      <p class="lead" data-i="notifHelp" style="margin:10px 0 0;font-size:12px"></p>
+    </div>
 
     <div class="lbl" data-i="backupTitle"></div>
     <button class="btn alt" id="b-backup" type="button" style="margin-top:0"><span data-i="backupBtn"></span> <span id="st-backup"></span></button>

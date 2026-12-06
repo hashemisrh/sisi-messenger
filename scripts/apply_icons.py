@@ -139,13 +139,4 @@ def stat_icon(size, ss=4):
 for dens, s_ in {"mdpi": 24, "hdpi": 36, "xhdpi": 48, "xxhdpi": 72, "xxxhdpi": 96}.items():
     save(stat_icon(s_), f"{RES}/drawable-{dens}/ic_stat_sisi.png")
 
-MAN = "android/app/src/main/AndroidManifest.xml"
-if os.path.exists(MAN):
-    m = open(MAN, encoding="utf-8").read()
-    if "ic_stat_sisi" not in m and "</application>" in m:
-        m = m.replace("</application>", '    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_sisi" />\n    </application>', 1)
-        if "POST_NOTIFICATIONS" not in m:
-            m = m.replace("<application", '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application', 1)
-        open(MAN, "w", encoding="utf-8").write(m)
-        print("manifest patched for notifications")
 print(f"icons written, {count} splash images replaced")
