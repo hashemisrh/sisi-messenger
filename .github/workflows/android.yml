@@ -26,24 +26,16 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Add push notifications (only if google-services.json exists)
-        run: |
-          if [ -f google-services.json ]; then
-            npm install @capacitor/push-notifications@^8.0.0
-            echo "PUSH=1" >> "$GITHUB_ENV"
-          fi
-
       - name: Create Android project
         run: npx cap add android
-
-      - name: Firebase config
-        if: env.PUSH == '1'
-        run: cp google-services.json android/app/google-services.json
 
       - name: Icons, splash and notification icon
         run: |
           python3 -m pip install pillow
           python3 scripts/apply_icons.py
+
+      - name: Native code (background alerts, fingerprint)
+        run: python3 scripts/add_native.py
 
       - name: Version number and permanent signing key
         env:
