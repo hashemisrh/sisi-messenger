@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.1", API = "";
+  var VERSION = "0.5.2", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -169,7 +169,7 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function out() { clearTimeout(S.timer); S.id = ""; window.sisiLogout(); }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return S.names[c.id] || c.email; }
   function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
@@ -186,6 +186,12 @@
   function leaveChat() { S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
+    if ($("lock").classList.contains("active")) {
+      if (LM.mode === "unlock") return false;
+      if (LM.mode === "recover") lockUI("unlock", LM.done);
+      else openSettings(true);
+      return true;
+    }
     if (!$("zoom").hidden) { $("zoom").hidden = true; return true; }
     if (!$("sheet").hidden) { $("sheet").hidden = true; return true; }
     if ($("s-code").classList.contains("active")) { $("b-back").click(); return true; }
@@ -194,7 +200,6 @@
     if (S.cur === "settings") { go("home"); return true; }
     if (S.cur === "about") { go("settings"); return true; }
     if (S.cur === "s-rec") { if (REC.mode === "create") go(REC.from || "home"); return true; }
-    if ($("lock").classList.contains("active") && LM.mode !== "unlock") { if (LM.mode === "recover") lockUI("unlock", LM.done); else go("settings"); return true; }
     return false;
   }
   window.addEventListener("popstate", function () { goBack(); });
@@ -203,7 +208,12 @@
 
   // ---------- قفل برنامه ----------
   var Nat = null;
-  try { if (IS_NATIVE && Capacitor.isPluginAvailable("SisiNative")) Nat = Capacitor.registerPlugin("SisiNative"); } catch (e) {}
+  if (IS_NATIVE) {
+    Nat = Capacitor.Plugins && Capacitor.Plugins.SisiNative;
+    if (!Nat && typeof Capacitor.registerPlugin === "function") {
+      Nat = Capacitor.registerPlugin("SisiNative");
+    }
+  }
   var Bio = Nat;
   var lock = function () { return ls("sisi_lock"); };
   function bioInfo() {
@@ -228,7 +238,18 @@
     window.sisiShow("lock");
     if (useBio) tryBio(); else $("lk-in").focus();
   }
-  function tryBio() { bioAuth().then(function (ok) { if (ok) LM.done(); }); }
+  var bioPending = false;
+  function tryBio() {
+    if (bioPending || !Bio || LM.mode !== "unlock" || !lock() || !lock().bio) return;
+    var done = LM.done;
+    bioPending = true;
+    bioAuth().then(function (ok) {
+      bioPending = false;
+      if (LM.done !== done || LM.mode !== "unlock" || !$("lock").classList.contains("active")) return;
+      if (ok) done();
+      else $("lk-in").focus();
+    });
+  }
   $("lk-bio").addEventListener("click", tryBio);
   $("lk-cancel").addEventListener("click", function () { if (LM.mode === "recover") lockUI("unlock", LM.done); else go("settings"); });
   $("lk-forgot").addEventListener("click", function () {
@@ -255,16 +276,15 @@
     } else if (LM.mode === "set1") {
       var d = LM.done; lockUI("set2", d); LM.first = pin;
     } else if (pin !== LM.first) {
-      err.textContent = T("pinMismatch"); setTimeout(function () { lockUI("set1", null); }, 900);
+      err.textContent = T("pinMismatch"); setTimeout(function () { lockUI("set1", LM.done); }, 900);
     } else {
       var salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-      pbk(pin, salt).then(function (h) { ls("sisi_lock", { salt: salt, hash: h, bio: false }); openSettings(true); });
+      pbk(pin, salt).then(function (h) { ls("sisi_lock", { salt: salt, hash: h, bio: false }); openSettings(true); if (LM.done) LM.done(); });
     }
   });
   document.addEventListener("visibilitychange", function () {
-    if (S.id) fgState(!document.hidden);
     if (document.hidden) { S.hiddenAt = Date.now(); return; }
-    if (S.id && lock() && Date.now() - S.hiddenAt > 30000) lockUI("unlock", function () { go(S.cur); });
+    if (S.id && lock() && !$("lock").classList.contains("active") && S.hiddenAt && Date.now() - S.hiddenAt > 30000) lockUI("unlock", function () { go(S.cur); });
     else if (S.id) sync();
   });
 
@@ -281,18 +301,30 @@
     if (native) bioInfo().then(function (i) { $("st-bio").textContent = i.msg; $("bio").disabled = !i.ok; });
     $("st-backup").textContent = S.hasBackup ? "✓" : "";
     $("notif-box").hidden = !Nat;
-    if (Nat) { $("sel-notif").value = String(U.notif === undefined ? 60 : U.notif); Nat.battery().then(function (r) { $("b-batt").hidden = r.ignoring; }, noop); }
+    $("sel-notif").checked = U.notif !== 0;
     fp(S.kp.pub, S.kp.pub).then(function (f) { $("st-fp").textContent = T("myKey") + f; });
     if (replace) go("settings"); else nav("settings");
   }
   $("b-set").addEventListener("click", function () { openSettings(false); });
   $("b-about").addEventListener("click", function () { nav("about"); });
   $("b-pin").addEventListener("click", function () { if (lock()) { ls("sisi_lock", null); openSettings(true); } else lockUI("set1", null); });
+  function enableBio() {
+    var l = lock();
+    $("bio").disabled = true;
+    bioAuth().then(function (ok) {
+      if (ok && lock() && lock().hash === l.hash) {
+        l.bio = true;
+        ls("sisi_lock", l);
+      }
+      $("bio").checked = !!(lock() && lock().bio);
+      $("bio").disabled = false;
+    });
+  }
   $("bio").addEventListener("change", function () {
-    var c = $("bio").checked, l = lock();
-    if (!l) { $("bio").checked = false; alert(T("needPin")); return; }
-    if (!c) { l.bio = false; ls("sisi_lock", l); return; }
-    bioAuth().then(function (ok) { l.bio = ok; ls("sisi_lock", l); $("bio").checked = ok; });
+    var l = lock();
+    if (!$("bio").checked) { if (l) { l.bio = false; ls("sisi_lock", l); } return; }
+    if (!l) { lockUI("set1", enableBio); return; }
+    enableBio();
   });
   $("b-out").addEventListener("click", function () { api("POST", "/api/logout", { pushToken: S.pushToken || "" }).then(out); });
   $("sel-lang").addEventListener("change", function () { U.lang = $("sel-lang").value; saveUI(); refreshText(); });
@@ -472,7 +504,7 @@
     });
   });
   function markRead() {
-    if (!S.peer || S.cur !== "chat" || document.hidden) return;
+    if (!S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
     var ids = msgsOf(S.peer).filter(function (m) { return !m.out && !m.read; }).map(function (m) { return m.id; });
     if (!ids.length) return;
     api("POST", "/api/messages/read", { ids: ids }).then(function (r) {
@@ -484,14 +516,16 @@
   function sync() {
     if (document.hidden || S.busy || !S.id) return;
     S.busy = true;
+    var account = S.id;
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
-      if (!r.ok) return;
-      var changed = false;
+      if (!r.ok || S.id !== account) return;
+      var changed = false, newIncoming = 0;
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
         if (m.deletedAt) { if (old) { delete S.msgs[m.id]; changed = true; } return null; }
         if (old) { if (old.del !== m.deliveredAt || old.read !== m.readAt) { old.del = m.deliveredAt; old.read = m.readAt; changed = true; } return null; }
         changed = true;
+        if (!mine && !m.readAt && (!m.expiresAt || m.expiresAt > Date.now())) newIncoming++;
         var need = S.contacts[peer] ? Promise.resolve() : loadContacts();
         return need.then(function () {
           var c = S.contacts[peer];
@@ -503,6 +537,9 @@
       return Promise.all(jobs).then(function () {
         r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
+        if (S.id === account && Nat && U.notif !== 0 && !document.hidden && newIncoming) {
+          Nat.notifyMessages({ count: newIncoming, lang: getLang() }).catch(noop);
+        }
         markRead();
         if (r.messages.length >= 200) setTimeout(sync, 50);
       });
@@ -551,23 +588,14 @@
     });
   }
   function noop() {}
-  function lastIn() { var t = 0; Object.keys(S.msgs).forEach(function (k) { var m = S.msgs[k]; if (!m.out && m.ts > t) t = m.ts; }); return t; }
-  // اعلان بدون گوگل: سرویس داخلی اندروید هر چند ثانیه سرور را بررسی می‌کند
-  function notifStart() {
-    if (!Nat) return;
-    var sec = U.notif === undefined ? 60 : U.notif;
-    if (!sec) { Nat.stop().catch(noop); return; }
-    Nat.start({ api: API, token: S.token, interval: sec, lang: getLang(), since: lastIn() }).catch(noop);
+  function requestAlerts() {
+    if (Nat && U.notif !== 0) Nat.requestAlerts().catch(noop);
   }
-  var hb = null;
-  function fgState(fg) {
-    if (!Nat) return;
-    clearInterval(hb);
-    if (fg) { Nat.heartbeat().catch(noop); hb = setInterval(function () { Nat.heartbeat().catch(noop); }, 5000); }
-    else Nat.background({ since: lastIn() }).catch(noop);
-  }
-  $("sel-notif").addEventListener("change", function () { U.notif = Number($("sel-notif").value); saveUI(); notifStart(); });
-  $("b-batt").addEventListener("click", function () { if (Nat) Nat.requestBattery().then(function () { setTimeout(function () { openSettings(true); }, 800); }, noop); });
+  $("sel-notif").addEventListener("change", function () {
+    U.notif = $("sel-notif").checked ? 1 : 0;
+    saveUI();
+    requestAlerts();
+  });
   function boot(again) {
     if (!again) go("home");
     render(); drawNet();
@@ -577,7 +605,7 @@
       S.id = r.user.id; S.avatar = r.user.avatar || ""; S.hasBackup = !!r.user.hasBackup;
       return getKeys(S.hasBackup).then(function (kp) {
         S.kp = kp; return api("PUT", "/api/key", { publicKey: kp.pub });
-      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); sync(); loop(); notifStart(); fgState(!document.hidden); });
+      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); sync(); loop(); requestAlerts(); });
     });
   }
   window.sisiStart = function (email) {

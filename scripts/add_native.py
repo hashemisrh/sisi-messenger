@@ -1,5 +1,5 @@
-# Adds the native Android pieces (background message listener, fingerprint) to the generated Capacitor project.
-import json, os, re, shutil, sys
+# Adds the native Android pieces (local notifications, fingerprint) to the generated Capacitor project.
+import json, os, re, sys
 
 if not os.path.isdir("native"):
     sys.exit("ERROR: the 'native' folder is missing from the repository. Upload it to GitHub and run again.")
@@ -16,22 +16,15 @@ for f in os.listdir("native"):
         open(os.path.join(dest, f), "w", encoding="utf-8").write(src)
         print("wrote", f)
 
-# --- manifest: permissions, service, boot receiver
+# --- manifest: permissions
 MAN = "android/app/src/main/AndroidManifest.xml"
 m = open(MAN, encoding="utf-8").read()
-perms = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_REMOTE_MESSAGING", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED",
-         "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "USE_BIOMETRIC"]
+perms = ["POST_NOTIFICATIONS", "USE_BIOMETRIC", "USE_FINGERPRINT"]
 add = "".join('    <uses-permission android:name="android.permission.%s" />\n' % p for p in perms if "android.permission." + p not in m)
 if add:
     if "<application" not in m:
         sys.exit("no <application> in manifest")
     m = m.replace("<application", add.lstrip() + "    <application", 1)
-if "SisiNotifierService" not in m:
-    comp = ('    <service android:name=".SisiNotifierService" android:exported="false" android:foregroundServiceType="remoteMessaging" />\n'
-            '    <receiver android:name=".SisiBootReceiver" android:exported="true">\n'
-            '        <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>\n'
-            '    </receiver>\n')
-    m = m.replace("</application>", comp + "    </application>", 1)
 open(MAN, "w", encoding="utf-8").write(m)
 
 # --- gradle: fingerprint library

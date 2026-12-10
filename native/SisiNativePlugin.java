@@ -1,17 +1,17 @@
 package app.sisi.messenger;
 
-import android.content.Context;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
-import android.os.PowerManager;
-import android.provider.Settings;
 
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
@@ -23,98 +23,75 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.util.concurrent.Executor;
 
-/** Small native bridge: background message listener + fingerprint prompt. */
+/** Small native bridge: local message alerts and fingerprint prompt. */
 @CapacitorPlugin(name = "SisiNative")
 public class SisiNativePlugin extends Plugin {
 
-    private SharedPreferences prefs() {
-        return getContext().getSharedPreferences("sisi_notifier", Context.MODE_PRIVATE);
+    private static final String CH_MSG = "sisi_messages";
+    private static final String ALERT_PERMISSION = "android.permission.POST_NOTIFICATIONS";
+    private boolean permissionRequested;
+
+    private boolean canPostAlerts() {
+        return Build.VERSION.SDK_INT < 33
+                || ContextCompat.checkSelfPermission(getContext(), ALERT_PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
 
     @PluginMethod
-    public void start(PluginCall call) {
-        SharedPreferences p = prefs();
-        long since = call.getData().optLong("since", 0);
-        SharedPreferences.Editor e = p.edit();
-        e.putString("api", call.getString("api", ""));
-        e.putString("token", call.getString("token", ""));
-        e.putInt("interval", call.getData().optInt("interval", 60));
-        e.putString("lang", call.getString("lang", "fa"));
-        e.putBoolean("enabled", true);
-        if (since > p.getLong("since", 0)) e.putLong("since", since);
-        e.apply();
-        try {
-            if (Build.VERSION.SDK_INT >= 33
-                    && ContextCompat.checkSelfPermission(getContext(), "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4711);
+    public void requestAlerts(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            if (!permissionRequested && !canPostAlerts()) {
+                permissionRequested = true;
+                ActivityCompat.requestPermissions(getActivity(), new String[]{ALERT_PERMISSION}, 4711);
             }
-            Intent s = new Intent(getContext(), SisiNotifierService.class);
-            if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(s);
-            else getContext().startService(s);
             call.resolve();
-        } catch (Exception ex) {
-            call.reject(String.valueOf(ex.getMessage()));
-        }
+        });
     }
 
     @PluginMethod
-    public void stop(PluginCall call) {
-        prefs().edit().putBoolean("enabled", false).remove("token").apply();
-        getContext().stopService(new Intent(getContext(), SisiNotifierService.class));
-        call.resolve();
-    }
-
-    /** Called every few seconds while the app is on screen so the service stays quiet. */
-    @PluginMethod
-    public void heartbeat(PluginCall call) {
-        prefs().edit().putLong("fgAt", System.currentTimeMillis()).apply();
-        call.resolve();
-    }
-
-    /** Called when the app goes to the background: remember what the user has already seen. */
-    @PluginMethod
-    public void background(PluginCall call) {
-        SharedPreferences p = prefs();
-        long since = call.getData().optLong("since", 0);
-        SharedPreferences.Editor e = p.edit().putLong("fgAt", 0);
-        if (since > p.getLong("since", 0)) e.putLong("since", since);
-        e.apply();
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void battery(PluginCall call) {
-        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-        boolean ignoring = true;
-        if (Build.VERSION.SDK_INT >= 23 && pm != null) {
-            ignoring = pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
-        }
-        JSObject o = new JSObject();
-        o.put("ignoring", ignoring);
-        call.resolve(o);
-    }
-
-    @PluginMethod
-    public void requestBattery(PluginCall call) {
-        try {
-            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:" + getContext().getPackageName()));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
-        } catch (Exception ex) {
-            try {
-                Intent i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(i);
-            } catch (Exception ignored) {
+    public void notifyMessages(PluginCall call) {
+        int count = call.getData().optInt("count", 0);
+        if (count > 0 && canPostAlerts()) {
+            NotificationManager manager = getContext().getSystemService(NotificationManager.class);
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel channel = new NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH);
+                channel.enableVibration(true);
+                manager.createNotificationChannel(channel);
             }
+            notifyNew(manager, count, call.getString("lang", "fa"));
         }
         call.resolve();
+    }
+
+    private int smallIcon() {
+        int id = getContext().getResources().getIdentifier("ic_stat_sisi", "drawable", getContext().getPackageName());
+        return id != 0 ? id : android.R.drawable.stat_notify_chat;
+    }
+
+    private PendingIntent openApp() {
+        Intent open = new Intent(getContext(), getActivity().getClass());
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(getContext(), 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void notifyNew(NotificationManager manager, int n, String lang) {
+        String text = "fa".equals(lang) ? (n + " پیام جدید") : (n + (n == 1 ? " new message" : " new messages"));
+        Notification note = new NotificationCompat.Builder(getContext(), CH_MSG)
+                .setSmallIcon(smallIcon())
+                .setContentTitle("sisi")
+                .setContentText(text)
+                .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setContentIntent(openApp())
+                .build();
+
+        manager.notify(2, note);
     }
 
     @PluginMethod
     public void bioCheck(PluginCall call) {
-        int r = BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+        int r = BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
         String reason = "";
         if (r == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) reason = "no fingerprint enrolled";
         else if (r == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) reason = "no sensor";
@@ -150,7 +127,7 @@ public class SisiNativePlugin extends Plugin {
                     BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
                             .setTitle(title)
                             .setNegativeButtonText(cancel)
-                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                             .build();
                     bp.authenticate(info);
                 } catch (Exception e) {

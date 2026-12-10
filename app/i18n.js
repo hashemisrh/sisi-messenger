@@ -76,10 +76,7 @@
     recWrong: ["رمز اشتباه است.", "Wrong password."], recSkip: ["رد کردن (بدون بازیابی)", "Skip (don't restore)"],
     recFail: ["انجام نشد. دوباره امتحان کن.", "Failed. Please try again."],
     notifTitle: ["اعلان پیام جدید", "New-message alerts"],
-    notifOff: ["خاموش", "Off"], notif30: ["بررسی هر ۳۰ ثانیه (سریع‌تر، باتری بیشتر)", "Check every 30 s (faster, more battery)"],
-    notif60: ["بررسی هر ۱ دقیقه (پیشنهادی)", "Check every 1 min (recommended)"], notif300: ["بررسی هر ۵ دقیقه (کم‌مصرف)", "Check every 5 min (low power)"],
-    battBtn: ["اجازه‌ی کار در پس‌زمینه (بدون محدودیت باتری)", "Allow background activity (no battery limit)"],
-    notifHelp: ["اعلان‌ها بدون نیاز به گوگل و با بررسی دوره‌ای سرور کار می‌کنند. در گوشی‌های شیائومی، سامسونگ و هوآوی «شروع خودکار» و «بدون محدودیت باتری» را برای sisi روشن کن.", "Alerts work without Google by checking the server periodically. On Xiaomi, Samsung and Huawei phones, turn on “autostart” and “no battery limit” for sisi."]
+    notifHelp: ["وقتی برنامه روی صفحه باز است، پیام تازه با اعلان اندروید نمایش داده می‌شود. در صورت درخواست، اجازهٔ اعلان را بدهید.", "Android shows new-message notifications while sisi is on screen. Allow notifications when prompted."]
   };
   var lang = "fa";
   try { lang = (JSON.parse(localStorage.getItem("sisi_ui")) || {}).lang || "fa"; } catch (e) {}

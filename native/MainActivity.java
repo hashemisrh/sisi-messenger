@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SisiNativePlugin.class);
         super.onCreate(savedInstanceState);
+        // Remove the token and polling settings left by older versions.
+        getSharedPreferences("sisi_notifier", MODE_PRIVATE).edit().clear().apply();
         // Back button: ask the web app to go back one screen; leave the app only from the main screen.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
