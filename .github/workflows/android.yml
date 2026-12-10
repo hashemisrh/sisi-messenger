@@ -34,7 +34,7 @@ jobs:
           python3 -m pip install pillow
           python3 scripts/apply_icons.py
 
-      - name: Native code (background alerts, fingerprint)
+      - name: Native code (local alerts, fingerprint)
         run: python3 scripts/add_native.py
 
       - name: Version number and permanent signing key
