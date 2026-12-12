@@ -19,12 +19,15 @@ for f in os.listdir("native"):
 # --- manifest: permissions
 MAN = "android/app/src/main/AndroidManifest.xml"
 m = open(MAN, encoding="utf-8").read()
-perms = ["POST_NOTIFICATIONS", "USE_BIOMETRIC", "USE_FINGERPRINT"]
+perms = ["POST_NOTIFICATIONS", "USE_BIOMETRIC", "USE_FINGERPRINT", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_REMOTE_MESSAGING"]
 add = "".join('    <uses-permission android:name="android.permission.%s" />\n' % p for p in perms if "android.permission." + p not in m)
 if add:
     if "<application" not in m:
         sys.exit("no <application> in manifest")
     m = m.replace("<application", add.lstrip() + "    <application", 1)
+if "SisiNotifierService" not in m:
+    service = '<service android:name=".SisiNotifierService" android:exported="false" android:foregroundServiceType="remoteMessaging" />'
+    m = m.replace("</application>", "    " + service + "\n    </application>", 1)
 open(MAN, "w", encoding="utf-8").write(m)
 
 # --- gradle: fingerprint library

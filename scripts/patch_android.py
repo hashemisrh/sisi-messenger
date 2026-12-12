@@ -5,7 +5,7 @@ GRADLE = "android/app/build.gradle"
 g = open(GRADLE, encoding="utf-8").read()
 run = os.environ.get("RUN_NUMBER", "1")
 g = re.sub(r"versionCode\s+\d+", "versionCode " + run, g, count=1)
-g = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.5.2.' + run + '"', g, count=1)
+g = re.sub(r'versionName\s+"[^"]*"', 'versionName "0.5.3.' + run + '"', g, count=1)
 
 b64 = os.environ.get("SISI_KEYSTORE_B64", "").strip()
 if b64:

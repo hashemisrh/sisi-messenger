@@ -105,12 +105,15 @@ public class SisiNotifierService extends Service {
     }
 
     private void notifyNew(int n, String lang) {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         String text = "fa".equals(lang) ? (n + " پیام جدید") : (n + (n == 1 ? " new message" : " new messages"));
         Notification note = new NotificationCompat.Builder(this, CH_MSG)
                 .setSmallIcon(smallIcon())
                 .setContentTitle("sisi")
                 .setContentText(text)
                 .setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setContentIntent(openApp())
@@ -141,6 +144,10 @@ public class SisiNotifierService extends Service {
             }
             HttpURLConnection c = null;
             try {
+                if (MainActivity.visible) {
+                    Thread.sleep(1000);
+                    continue;
+                }
                 long since = p.getLong("since", 0);
                 c = (HttpURLConnection) new URL(api + "/api/ping?since=" + since).openConnection();
                 c.setConnectTimeout(10000);
@@ -156,15 +163,17 @@ public class SisiNotifierService extends Service {
                     JSONObject j = new JSONObject(readAll(c.getInputStream()));
                     int n = j.optInt("n", 0);
                     long latest = j.optLong("latest", 0);
-                    if (n > 0 && latest > since) {
-                        boolean appOpen = System.currentTimeMillis() - p.getLong("fgAt", 0) < 15000;
-                        if (!appOpen) notifyNew(n, p.getString("lang", "fa"));
+                    if (n > 0 && latest > p.getLong("since", 0) && running
+                            && !MainActivity.visible && token.equals(p.getString("token", ""))) {
+                        notifyNew(n, p.getString("lang", "fa"));
                         p.edit().putLong("since", latest).apply();
                     }
                     backoff = 0;
                 } else {
                     backoff = Math.min(backoff + 1, 6);
                 }
+            } catch (InterruptedException e) {
+                if (!running) return;
             } catch (Exception e) {
                 backoff = Math.min(backoff + 1, 6);
             } finally {

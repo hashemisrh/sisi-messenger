@@ -4,7 +4,9 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
@@ -31,6 +33,39 @@ public class SisiNativePlugin extends Plugin {
     private static final String ALERT_PERMISSION = "android.permission.POST_NOTIFICATIONS";
     private boolean permissionRequested;
 
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences("sisi_notifier", Context.MODE_PRIVATE);
+    }
+
+    @PluginMethod
+    public void start(PluginCall call) {
+        SharedPreferences p = prefs();
+        long since = call.getData().optLong("since", 0);
+        SharedPreferences.Editor e = p.edit();
+        e.putString("api", call.getString("api", ""));
+        e.putString("token", call.getString("token", ""));
+        e.putInt("interval", call.getData().optInt("interval", 60));
+        e.putString("lang", call.getString("lang", "fa"));
+        e.putBoolean("enabled", true);
+        if (!call.getString("token", "").equals(p.getString("token", "")) || since > p.getLong("since", 0)) e.putLong("since", since);
+        e.apply();
+        try {
+            Intent s = new Intent(getContext(), SisiNotifierService.class);
+            if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(s);
+            else getContext().startService(s);
+            call.resolve();
+        } catch (Exception ex) {
+            call.reject(String.valueOf(ex.getMessage()));
+        }
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        prefs().edit().putBoolean("enabled", false).remove("token").remove("since").apply();
+        getContext().stopService(new Intent(getContext(), SisiNotifierService.class));
+        call.resolve();
+    }
+
     private boolean canPostAlerts() {
         return Build.VERSION.SDK_INT < 33
                 || ContextCompat.checkSelfPermission(getContext(), ALERT_PERMISSION) == PackageManager.PERMISSION_GRANTED;
@@ -49,7 +84,19 @@ public class SisiNativePlugin extends Plugin {
 
     @PluginMethod
     public void notifyMessages(PluginCall call) {
-        int count = call.getData().optInt("count", 0);
+        org.json.JSONArray timestamps = call.getData().optJSONArray("timestamps");
+        SharedPreferences p = prefs();
+        long cursor = p.getLong("since", 0);
+        long latest = cursor;
+        int count = 0;
+        if (timestamps != null) {
+            for (int i = 0; i < timestamps.length(); i++) {
+                long timestamp = timestamps.optLong(i, 0);
+                if (timestamp > cursor) count++;
+                latest = Math.max(latest, timestamp);
+            }
+        }
+        if (latest > cursor && p.getBoolean("enabled", false)) p.edit().putLong("since", latest).apply();
         if (count > 0 && canPostAlerts()) {
             NotificationManager manager = getContext().getSystemService(NotificationManager.class);
             if (Build.VERSION.SDK_INT >= 26) {

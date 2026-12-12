@@ -76,7 +76,7 @@
     recWrong: ["رمز اشتباه است.", "Wrong password."], recSkip: ["رد کردن (بدون بازیابی)", "Skip (don't restore)"],
     recFail: ["انجام نشد. دوباره امتحان کن.", "Failed. Please try again."],
     notifTitle: ["اعلان پیام جدید", "New-message alerts"],
-    notifHelp: ["وقتی برنامه روی صفحه باز است، پیام تازه با اعلان اندروید نمایش داده می‌شود. در صورت درخواست، اجازهٔ اعلان را بدهید.", "Android shows new-message notifications while sisi is on screen. Allow notifications when prompted."]
+    notifHelp: ["وقتی برنامه روی صفحه باز است، پیام تازه با اعلان اندروید نمایش داده می‌شود. در صورت درخواست، اجازهٔ اعلان را بدهید.", "Allow Android notifications to receive new-message alerts while using sisi and in the background."]
   };
   var lang = "fa";
   try { lang = (JSON.parse(localStorage.getItem("sisi_ui")) || {}).lang || "fa"; } catch (e) {}

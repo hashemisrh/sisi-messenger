@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.2", API = "";
+  var VERSION = "0.5.3", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -169,7 +169,7 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { clearTimeout(S.timer); S.id = ""; window.sisiLogout(); }
+  function out() { clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return S.names[c.id] || c.email; }
   function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
@@ -282,9 +282,21 @@
       pbk(pin, salt).then(function (h) { ls("sisi_lock", { salt: salt, hash: h, bio: false }); openSettings(true); if (LM.done) LM.done(); });
     }
   });
+  var deviceUnlockPending = false;
+  function relock() {
+    if (S.id && lock() && !$("lock").classList.contains("active")) {
+      lockUI("unlock", function () { go(S.cur); sync(); });
+    }
+  }
+  window.sisiDeviceUnlocked = function () {
+    if (document.hidden) deviceUnlockPending = true;
+    else relock();
+  };
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) { S.hiddenAt = Date.now(); return; }
-    if (S.id && lock() && !$("lock").classList.contains("active") && S.hiddenAt && Date.now() - S.hiddenAt > 30000) lockUI("unlock", function () { go(S.cur); });
+    var lockOnReturn = IS_NATIVE ? deviceUnlockPending : S.hiddenAt && Date.now() - S.hiddenAt > 30000;
+    deviceUnlockPending = false;
+    if (lockOnReturn) relock();
     else if (S.id) sync();
   });
 
@@ -327,7 +339,7 @@
     enableBio();
   });
   $("b-out").addEventListener("click", function () { api("POST", "/api/logout", { pushToken: S.pushToken || "" }).then(out); });
-  $("sel-lang").addEventListener("change", function () { U.lang = $("sel-lang").value; saveUI(); refreshText(); });
+  $("sel-lang").addEventListener("change", function () { U.lang = $("sel-lang").value; saveUI(); refreshText(); requestAlerts(); });
   $("sel-theme").addEventListener("change", function () { U.theme = $("sel-theme").value; saveUI(); applyUI(); });
   $("b-av").addEventListener("click", function () { $("f-av").click(); });
   $("f-av").addEventListener("change", function () {
@@ -519,13 +531,13 @@
     var account = S.id;
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
       if (!r.ok || S.id !== account) return;
-      var changed = false, newIncoming = 0;
+      var changed = false, newIncoming = [];
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
         if (m.deletedAt) { if (old) { delete S.msgs[m.id]; changed = true; } return null; }
         if (old) { if (old.del !== m.deliveredAt || old.read !== m.readAt) { old.del = m.deliveredAt; old.read = m.readAt; changed = true; } return null; }
         changed = true;
-        if (!mine && !m.readAt && (!m.expiresAt || m.expiresAt > Date.now())) newIncoming++;
+        if (!mine && !m.readAt && (!m.expiresAt || m.expiresAt > Date.now())) newIncoming.push(m.createdAt);
         var need = S.contacts[peer] ? Promise.resolve() : loadContacts();
         return need.then(function () {
           var c = S.contacts[peer];
@@ -537,8 +549,8 @@
       return Promise.all(jobs).then(function () {
         r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
-        if (S.id === account && Nat && U.notif !== 0 && !document.hidden && newIncoming) {
-          Nat.notifyMessages({ count: newIncoming, lang: getLang() }).catch(noop);
+        if (S.id === account && Nat && U.notif !== 0 && !document.hidden && newIncoming.length) {
+          Nat.notifyMessages({ timestamps: newIncoming, lang: getLang() }).catch(noop);
         }
         markRead();
         if (r.messages.length >= 200) setTimeout(sync, 50);
@@ -589,7 +601,13 @@
   }
   function noop() {}
   function requestAlerts() {
-    if (Nat && U.notif !== 0) Nat.requestAlerts().catch(noop);
+    if (!Nat || !S.id) return;
+    if (U.notif === 0) { Nat.stop().catch(noop); return; }
+    var since = Object.values(S.msgs).reduce(function (latest, message) {
+      return message.out ? latest : Math.max(latest, message.ts);
+    }, 0);
+    Nat.requestAlerts().catch(noop);
+    Nat.start({ api: API, token: S.token, since: since, interval: 30, lang: getLang() }).catch(noop);
   }
   $("sel-notif").addEventListener("change", function () {
     U.notif = $("sel-notif").checked ? 1 : 0;
@@ -605,7 +623,7 @@
       S.id = r.user.id; S.avatar = r.user.avatar || ""; S.hasBackup = !!r.user.hasBackup;
       return getKeys(S.hasBackup).then(function (kp) {
         S.kp = kp; return api("PUT", "/api/key", { publicKey: kp.pub });
-      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); sync(); loop(); requestAlerts(); });
+      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); requestAlerts(); sync(); loop(); });
     });
   }
   window.sisiStart = function (email) {

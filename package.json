@@ -1,6 +1,6 @@
 {
   "name": "sisi-messenger",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "description": "sisi Messenger - Android wrapper (Capacitor) around the PWA in /app",
   "dependencies": {

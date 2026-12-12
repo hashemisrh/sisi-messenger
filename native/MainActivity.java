@@ -1,20 +1,55 @@
 package app.sisi.messenger;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Bundle;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    static volatile boolean visible;
+    private static int startedActivities;
+    private final BroadcastReceiver deviceUnlock = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && getBridge() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                        "if(window.sisiDeviceUnlocked)window.sisiDeviceUnlocked()", null);
+            }
+        }
+    };
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        visible = ++startedActivities > 0;
+    }
+
+    @Override
+    public void onStop() {
+        visible = --startedActivities > 0;
+        super.onStop();
+    }
+
+    @Override
+    public void onDestroy() {
+        unregisterReceiver(deviceUnlock);
+        super.onDestroy();
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SisiNativePlugin.class);
         super.onCreate(savedInstanceState);
-        // Remove the token and polling settings left by older versions.
-        getSharedPreferences("sisi_notifier", MODE_PRIVATE).edit().clear().apply();
+        ContextCompat.registerReceiver(this, deviceUnlock, new IntentFilter(Intent.ACTION_USER_PRESENT),
+                ContextCompat.RECEIVER_EXPORTED);
         // Back button: ask the web app to go back one screen; leave the app only from the main screen.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
