@@ -30,6 +30,7 @@ import java.net.URL;
  */
 public class SisiNotifierService extends Service {
     private static final String CH_SVC = "sisi_service";
+    static final int MESSAGE_NOTIFICATION_ID = 2;
     private static final String CH_MSG = "sisi_messages";
     private volatile boolean running = false;
     private Thread worker;
@@ -82,44 +83,50 @@ public class SisiNotifierService extends Service {
         nm.createNotificationChannel(msg);
     }
 
-    private int smallIcon() {
-        int id = getResources().getIdentifier("ic_stat_sisi", "drawable", getPackageName());
+    private static int smallIcon(Context context) {
+        int id = context.getResources().getIdentifier("ic_stat_sisi", "drawable", context.getPackageName());
         return id != 0 ? id : android.R.drawable.stat_notify_chat;
     }
 
-    private PendingIntent openApp() {
-        Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        return PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    private static PendingIntent openApp(Context context) {
+        Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        return PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private Notification ongoing() {
         boolean fa = "fa".equals(prefs().getString("lang", "fa"));
         return new NotificationCompat.Builder(this, CH_SVC)
-                .setSmallIcon(smallIcon())
+                .setSmallIcon(smallIcon(this))
                 .setContentTitle("sisi")
                 .setContentText(fa ? "آماده‌ی دریافت پیام" : "Listening for messages")
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_MIN)
-                .setContentIntent(openApp())
+                .setContentIntent(openApp(this))
                 .build();
     }
 
-    private void notifyNew(int n, String lang) {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+    static void postMessages(Context context, int n, String lang, boolean alert) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-        String text = "fa".equals(lang) ? (n + " پیام جدید") : (n + (n == 1 ? " new message" : " new messages"));
-        Notification note = new NotificationCompat.Builder(this, CH_MSG)
-                .setSmallIcon(smallIcon())
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH_MSG) == null) {
+            NotificationChannel channel = new NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH);
+            channel.enableVibration(true);
+            nm.createNotificationChannel(channel);
+        }
+        String text = "fa".equals(lang) ? (n + " پیام خوانده‌نشده") : (n + (n == 1 ? " unread message" : " unread messages"));
+        Notification note = new NotificationCompat.Builder(context, CH_MSG)
+                .setSmallIcon(smallIcon(context))
                 .setContentTitle("sisi")
                 .setContentText(text)
-                .setAutoCancel(true)
+                .setNumber(n)
+                .setSilent(!alert)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setContentIntent(openApp())
+                .setContentIntent(openApp(context))
                 .build();
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        nm.notify(2, note);
+        nm.notify(MESSAGE_NOTIFICATION_ID, note);
     }
 
     private static String readAll(InputStream in) throws IOException {
@@ -165,8 +172,9 @@ public class SisiNotifierService extends Service {
                     long latest = j.optLong("latest", 0);
                     if (n > 0 && latest > p.getLong("since", 0) && running
                             && !MainActivity.visible && token.equals(p.getString("token", ""))) {
-                        notifyNew(n, p.getString("lang", "fa"));
-                        p.edit().putLong("since", latest).apply();
+                        int unread = p.getInt("unread", 0) + n;
+                        p.edit().putLong("since", latest).putInt("unread", unread).apply();
+                        postMessages(this, unread, p.getString("lang", "fa"), true);
                     }
                     backoff = 0;
                 } else {

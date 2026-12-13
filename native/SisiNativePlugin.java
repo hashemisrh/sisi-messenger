@@ -1,9 +1,6 @@
 package app.sisi.messenger;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,7 +10,6 @@ import android.os.Build;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.app.ActivityCompat;
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
@@ -29,7 +25,6 @@ import java.util.concurrent.Executor;
 @CapacitorPlugin(name = "SisiNative")
 public class SisiNativePlugin extends Plugin {
 
-    private static final String CH_MSG = "sisi_messages";
     private static final String ALERT_PERMISSION = "android.permission.POST_NOTIFICATIONS";
     private boolean permissionRequested;
 
@@ -47,7 +42,12 @@ public class SisiNativePlugin extends Plugin {
         e.putInt("interval", call.getData().optInt("interval", 60));
         e.putString("lang", call.getString("lang", "fa"));
         e.putBoolean("enabled", true);
-        if (!call.getString("token", "").equals(p.getString("token", "")) || since > p.getLong("since", 0)) e.putLong("since", since);
+        if (!call.getString("token", "").equals(p.getString("token", ""))) {
+            e.putLong("since", since).remove("unread");
+            getContext().getSystemService(NotificationManager.class).cancel(SisiNotifierService.MESSAGE_NOTIFICATION_ID);
+        } else if (since > p.getLong("since", 0)) {
+            e.putLong("since", since);
+        }
         e.apply();
         try {
             Intent s = new Intent(getContext(), SisiNotifierService.class);
@@ -61,7 +61,8 @@ public class SisiNativePlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        prefs().edit().putBoolean("enabled", false).remove("token").remove("since").apply();
+        prefs().edit().putBoolean("enabled", false).remove("token").remove("since").remove("unread").apply();
+        getContext().getSystemService(NotificationManager.class).cancel(SisiNotifierService.MESSAGE_NOTIFICATION_ID);
         getContext().stopService(new Intent(getContext(), SisiNotifierService.class));
         call.resolve();
     }
@@ -96,44 +97,26 @@ public class SisiNativePlugin extends Plugin {
                 latest = Math.max(latest, timestamp);
             }
         }
-        if (latest > cursor && p.getBoolean("enabled", false)) p.edit().putLong("since", latest).apply();
-        if (count > 0 && canPostAlerts()) {
+        if (p.getBoolean("enabled", false)) {
+            int unread = Math.max(0, call.getData().optInt("unread", 0));
+            p.edit().putLong("since", latest).putInt("unread", unread).apply();
             NotificationManager manager = getContext().getSystemService(NotificationManager.class);
-            if (Build.VERSION.SDK_INT >= 26) {
-                NotificationChannel channel = new NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH);
-                channel.enableVibration(true);
-                manager.createNotificationChannel(channel);
+            if (unread == 0) {
+                manager.cancel(SisiNotifierService.MESSAGE_NOTIFICATION_ID);
+            } else if (canPostAlerts()) {
+                boolean alert = count > 0;
+                for (android.service.notification.StatusBarNotification note : manager.getActiveNotifications()) {
+                    if (note.getId() == SisiNotifierService.MESSAGE_NOTIFICATION_ID
+                            && (alert || note.getNotification().number != unread)) {
+                        SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), alert);
+                        call.resolve();
+                        return;
+                    }
+                }
+                if (alert) SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), true);
             }
-            notifyNew(manager, count, call.getString("lang", "fa"));
         }
         call.resolve();
-    }
-
-    private int smallIcon() {
-        int id = getContext().getResources().getIdentifier("ic_stat_sisi", "drawable", getContext().getPackageName());
-        return id != 0 ? id : android.R.drawable.stat_notify_chat;
-    }
-
-    private PendingIntent openApp() {
-        Intent open = new Intent(getContext(), getActivity().getClass());
-        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(getContext(), 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    private void notifyNew(NotificationManager manager, int n, String lang) {
-        String text = "fa".equals(lang) ? (n + " پیام جدید") : (n + (n == 1 ? " new message" : " new messages"));
-        Notification note = new NotificationCompat.Builder(getContext(), CH_MSG)
-                .setSmallIcon(smallIcon())
-                .setContentTitle("sisi")
-                .setContentText(text)
-                .setAutoCancel(true)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setContentIntent(openApp())
-                .build();
-
-        manager.notify(2, note);
     }
 
     @PluginMethod

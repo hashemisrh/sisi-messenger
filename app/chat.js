@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.6", API = "";
+  var VERSION = "0.5.7", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -389,22 +389,37 @@
   function msgsOf(id) {
     return Object.keys(S.msgs).map(function (k) { return S.msgs[k]; }).filter(function (m) { return m.peer === id; }).sort(function (a, b) { return a.ts - b.ts; });
   }
+  function isUnread(m) { return !m.out && !m.read && (!m.exp || m.exp > Date.now()); }
+  function updateMessageAlert(timestamps) {
+    if (!Nat || U.notif === 0 || !S.id || document.hidden) return;
+    var unread = Object.values(S.msgs).filter(isUnread).length;
+    Nat.notifyMessages({ timestamps: timestamps || [], unread: unread, lang: getLang() }).catch(noop);
+  }
   function render() {
     var now = Date.now();
     Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].exp && S.msgs[k].exp < now) forgetMessage(k); });
     var rows = Object.keys(S.contacts).map(function (id) {
       var ms = msgsOf(id);
-      return { c: S.contacts[id], last: ms[ms.length - 1], unread: ms.filter(function (m) { return !m.out && !m.read; }).length };
+      return { c: S.contacts[id], last: ms[ms.length - 1], unread: ms.filter(isUnread).length };
     }).sort(function (a, b) { return (b.last ? b.last.ts : 0) - (a.last ? a.last.ts : 0); });
     var L = $("list"); L.textContent = "";
     rows.forEach(function (r) {
       var it = el("div", "item"), mid = el("div", "mid");
       it.appendChild(avEl(r.c));
-      var nm = el("b", "nm", dname(r.c)); if (!S.names[r.c.id]) nm.style.direction = "ltr"; mid.appendChild(nm);
+      var nameRow = el("div", "name-row");
+      var nm = el("b", "nm", dname(r.c));
+      if (!S.names[r.c.id]) nm.dir = "ltr";
+      nameRow.appendChild(nm);
+      if (r.unread) {
+        var count = r.unread.toLocaleString(getLang() === "en" ? "en-GB" : "fa-IR");
+        var badge = el("span", "badge", count);
+        badge.setAttribute("aria-label", T("unreadCount").replace("{count}", count));
+        nameRow.appendChild(badge);
+      }
+      mid.appendChild(nameRow);
       if (S.names[r.c.id]) mid.appendChild(el("span", "em", r.c.email));
       mid.appendChild(el("span", "pv", r.last ? (r.last.photo ? T("photoMessage") : r.last.text) : T("startChat")));
       it.appendChild(mid);
-      if (r.unread) it.appendChild(el("span", "badge", String(r.unread)));
       it.addEventListener("click", function () { openChat(r.c.id); });
       L.appendChild(it);
     });
@@ -470,7 +485,7 @@
   function delMsg(m, scope) {
     api("POST", "/api/messages/delete", { ids: [m.id], scope: scope }).then(function (r) {
       if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
-      forgetMessage(m.id); save(); render();
+      forgetMessage(m.id); save(); render(); updateMessageAlert();
     });
   }
   function purgeLocal(id) { Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].peer === id) forgetMessage(k); }); save(); }
@@ -478,7 +493,7 @@
     var id = S.peer; if (!confirm(T("sure"))) return;
     api("POST", "/api/chats/delete", { peer: id, scope: scope }).then(function (r) {
       if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
-      purgeLocal(id); leaveChat();
+      purgeLocal(id); leaveChat(); updateMessageAlert();
     });
   }
   function delContact() {
@@ -486,7 +501,7 @@
     api("POST", "/api/chats/delete", { peer: id, scope: "me" }).then(function () { return api("POST", "/api/contacts/delete", { id: id }); }).then(function (r) {
       if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
       purgeLocal(id); delete S.contacts[id]; delete S.names[id];
-      ls("n:" + S.email, S.names); ls("c:" + S.email, S.contacts); leaveChat();
+      ls("n:" + S.email, S.names); ls("c:" + S.email, S.contacts); leaveChat(); updateMessageAlert();
     });
   }
   function showSec() {
@@ -619,13 +634,20 @@
       });
     });
   }
+  var readPending = false;
   function markRead() {
-    if (!S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
-    var ids = msgsOf(S.peer).filter(function (m) { return !m.out && !m.read && (!m.photo || m.del); }).map(function (m) { return m.id; });
+    if (readPending || !S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
+    var ids = msgsOf(S.peer).filter(function (m) { return isUnread(m) && (!m.photo || m.del); }).slice(0, 100).map(function (m) { return m.id; });
     if (!ids.length) return;
+    var account = S.id;
+    readPending = true;
     api("POST", "/api/messages/read", { ids: ids }).then(function (r) {
-      if (r.ok) { ids.forEach(function (i) { if (S.msgs[i]) S.msgs[i].read = Date.now(); }); save(); render(); }
-    });
+      readPending = false;
+      if (!r.ok || S.id !== account) return;
+      var now = Date.now();
+      ids.forEach(function (id) { if (S.msgs[id]) S.msgs[id].read = now; });
+      save(); render(); updateMessageAlert();
+    }, function () { readPending = false; });
   }
 
   // ---------- همگام‌سازی (در گفتگوی باز سریع‌تر) ----------
@@ -641,6 +663,7 @@
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
         if (m.deletedAt) { if (old) { forgetMessage(m.id); changed = true; } return null; }
+        if (old && old.read && !m.readAt) m.readAt = old.read;
         if (typeof m.ciphertext === "string" && m.ciphertext.startsWith("photo:")) {
           return receivePhoto(m, mine, peer, account).catch(function () {
             retryPhoto = true;
@@ -668,9 +691,7 @@
         if (S.id !== account) return;
         if (!retryPhoto) r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
-        if (S.id === account && Nat && U.notif !== 0 && !document.hidden && newIncoming.length) {
-          Nat.notifyMessages({ timestamps: newIncoming, lang: getLang() }).catch(noop);
-        }
+        updateMessageAlert(newIncoming);
         markRead();
         if (!retryPhoto && r.messages.length >= 200) setTimeout(sync, 50);
       });

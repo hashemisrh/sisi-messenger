@@ -125,10 +125,11 @@
   .av img { width: 100%; height: 100%; object-fit: cover; }
   .av.big { width: 84px; height: 84px; font-size: 32px; }
   .item .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+  .name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .item .nm { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .em { font-size: 12px; color: var(--muted); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .pv { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--violet); color: #fff; font-size: 12px; display: grid; place-items: center; }
+  .badge { flex: none; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px; background: var(--violet); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; display: grid; place-items: center; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px 24px; }
   .empty svg { width: 96px; height: 96px; margin-bottom: 14px; }
   .empty h2 { margin: 0 0 6px; font-size: 20px; }
@@ -179,7 +180,9 @@
   #zoom img { width: min(92vw, 80vh); height: min(92vw, 80vh); object-fit: cover; border-radius: 24px; }
   .av img, #st-av img { cursor: zoom-in; }
   .chat-photo { display: block; max-width: 100%; max-height: 260px; border-radius: 10px; cursor: zoom-in; }
-  .photo-btn { flex: none; width: 40px; height: 46px; color: var(--violet); font-size: 21px; }
+  .photo-btn { flex: none; width: 40px; height: 46px; display: grid; place-items: center; color: var(--muted); border-radius: 50%; }
+  .photo-btn:active:not(:disabled) { color: var(--violet); background: var(--line); }
+  .photo-btn svg { width: 24px; height: 24px; }
   .photo-btn:disabled { opacity: .4; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
@@ -271,7 +274,7 @@
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
     <input type="file" id="f-photo" accept="image/*" hidden>
-    <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" title="Photo" disabled>&#128206;</button>
+    <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" title="Photo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.6l-9.2 9.2a5.4 5.4 0 0 1-7.6-7.6l10-10a3.6 3.6 0 0 1 5.1 5.1l-10 10a1.8 1.8 0 0 1-2.5-2.5l9.1-9.1"/></svg></button>
     <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
     <button class="sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
   </form>
