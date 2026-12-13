@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.3", API = "";
+  var VERSION = "0.5.4", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -489,10 +489,23 @@
   function renderChat() {
     var box = $("msgs"), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.textContent = "";
+    var english = getLang() === "en";
+    var dateLabel = new Intl.DateTimeFormat(english ? "en-GB" : "fa-IR", {
+      calendar: english ? "gregory" : "persian", year: "numeric", month: "long", day: "numeric"
+    });
+    var previousDay;
     msgsOf(S.peer).forEach(function (m) {
+      var date = new Date(m.ts);
+      if (Number.isFinite(date.getTime())) {
+        var day = date.toDateString();
+        if (day !== previousDay) {
+          box.appendChild(el("div", "chat-date", dateLabel.format(date)));
+          previousDay = day;
+        }
+      }
       var b = el("div", "bub " + (m.out ? "out" : "in")), t = el("div", "t", m.text);
       t.dir = "auto"; b.appendChild(t);
-      var meta = el("div", "meta", new Date(m.ts).toLocaleTimeString(getLang() === "en" ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
+      var meta = el("div", "meta", date.toLocaleTimeString(english ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
       if (m.out) meta.appendChild(el("span", "tick" + (m.read ? " read" : ""), m.del || m.read ? " ✓✓" : " ✓"));
       b.appendChild(meta); hold(b, m); box.appendChild(b);
     });
