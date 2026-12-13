@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.4", API = "";
+  var VERSION = "0.5.6", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -48,6 +48,8 @@
     $("b-ttl").textContent = T("ttl" + S.ttl);
     $("ab-ver").textContent = T("version") + " " + VERSION;
     $("ab-diag").textContent = "app " + VERSION + " | native: " + IS_NATIVE + " | SisiNative: " + !!Nat;
+    $("b-photo").setAttribute("aria-label", T("photoMessage"));
+    $("b-photo").title = T("photoMessage");
     $("sel-lang").value = U.lang; $("sel-theme").value = U.theme;
     if (window.sisiRelabel) window.sisiRelabel();
     swatches();
@@ -55,15 +57,17 @@
     if (S.id) { render(); if (S.peer) headChat(); }
   }
   function img(file, max, q, sq) {
-    return new Promise(function (res) {
+    return new Promise(function (res, rej) {
       var r = new FileReader();
+      r.onerror = rej;
       r.onload = function () {
         var im = new Image();
+        im.onerror = rej;
         im.onload = function () {
           var w = im.width, h = im.height, sx = 0, sy = 0;
           if (sq) { var m = Math.min(w, h); sx = (w - m) / 2; sy = (h - m) / 2; w = h = m; }
           var s = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
-          c.width = Math.round(w * s); c.height = Math.round(h * s);
+          c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s));
           c.getContext("2d").drawImage(im, sx, sy, w, h, 0, 0, c.width, c.height);
           res(c.toDataURL("image/jpeg", q));
         };
@@ -75,7 +79,13 @@
 
   // ---------- رمزنگاری سرتاسری ----------
   //#crypto
-  var b64 = function (b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); };
+  var b64 = function (b) {
+    var bytes = new Uint8Array(b), binary = "";
+    for (var i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return btoa(binary);
+  };
   var unb64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
   function idb() {
     return new Promise(function (res, rej) {
@@ -88,10 +98,11 @@
   function kv(k, v) {
     return idb().then(function (db) {
       return new Promise(function (res, rej) {
-        var s = db.transaction("k", v === undefined ? "readonly" : "readwrite").objectStore("k");
-        var q = v === undefined ? s.get(k) : s.put(v, k);
-        q.onsuccess = function () { res(q.result); };
-        q.onerror = rej;
+        var tx = db.transaction("k", v === undefined ? "readonly" : "readwrite");
+        var store = tx.objectStore("k");
+        var q = v === undefined ? store.get(k) : v === null ? store.delete(k) : store.put(v, k);
+        tx.oncomplete = function () { db.close(); res(q.result); };
+        tx.onabort = function () { db.close(); rej(tx.error); };
       });
     });
   }
@@ -170,6 +181,11 @@
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
   function out() { clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function photoKey(email, id) { return "photo:" + email + ":" + id; }
+  function forgetMessage(id) {
+    if (S.msgs[id] && S.msgs[id].photo) kv(photoKey(S.email, id), null).catch(noop);
+    delete S.msgs[id];
+  }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return S.names[c.id] || c.email; }
   function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
@@ -375,7 +391,7 @@
   }
   function render() {
     var now = Date.now();
-    Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].exp && S.msgs[k].exp < now) delete S.msgs[k]; });
+    Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].exp && S.msgs[k].exp < now) forgetMessage(k); });
     var rows = Object.keys(S.contacts).map(function (id) {
       var ms = msgsOf(id);
       return { c: S.contacts[id], last: ms[ms.length - 1], unread: ms.filter(function (m) { return !m.out && !m.read; }).length };
@@ -386,7 +402,7 @@
       it.appendChild(avEl(r.c));
       var nm = el("b", "nm", dname(r.c)); if (!S.names[r.c.id]) nm.style.direction = "ltr"; mid.appendChild(nm);
       if (S.names[r.c.id]) mid.appendChild(el("span", "em", r.c.email));
-      mid.appendChild(el("span", "pv", r.last ? r.last.text : T("startChat")));
+      mid.appendChild(el("span", "pv", r.last ? (r.last.photo ? T("photoMessage") : r.last.text) : T("startChat")));
       it.appendChild(mid);
       if (r.unread) it.appendChild(el("span", "badge", String(r.unread)));
       it.addEventListener("click", function () { openChat(r.c.id); });
@@ -443,19 +459,21 @@
     ["touchend", "touchmove", "touchcancel"].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(tm); }, { passive: true }); });
   }
   function msgMenu(m) {
-    sheet("", [
-      [T("copy"), function () { if (navigator.clipboard) navigator.clipboard.writeText(m.text); }],
+    var actions = [
+
       [T("delMe"), function () { delMsg(m, "me"); }, true],
       [T("delAll"), function () { delMsg(m, "all"); }, true]
-    ]);
+    ];
+    if (!m.photo) actions.unshift([T("copy"), function () { if (navigator.clipboard) navigator.clipboard.writeText(m.text); }]);
+    sheet("", actions);
   }
   function delMsg(m, scope) {
     api("POST", "/api/messages/delete", { ids: [m.id], scope: scope }).then(function (r) {
       if (!r.ok) { $("e-chat").textContent = errText(r.error); return; }
-      delete S.msgs[m.id]; save(); render();
+      forgetMessage(m.id); save(); render();
     });
   }
-  function purgeLocal(id) { Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].peer === id) delete S.msgs[k]; }); save(); }
+  function purgeLocal(id) { Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].peer === id) forgetMessage(k); }); save(); }
   function delChat(scope) {
     var id = S.peer; if (!confirm(T("sure"))) return;
     api("POST", "/api/chats/delete", { peer: id, scope: scope }).then(function (r) {
@@ -505,6 +523,17 @@
       }
       var b = el("div", "bub " + (m.out ? "out" : "in")), t = el("div", "t", m.text);
       t.dir = "auto"; b.appendChild(t);
+      if (m.photo) {
+        t.textContent = T("photoMessage");
+        kv(photoKey(S.email, m.id)).then(function (data) {
+          if (!t.isConnected || !data) return;
+          var image = el("img", "chat-photo");
+          image.src = data; image.alt = T("photoMessage");
+          image.addEventListener("click", function () { zoomAvatar(data); });
+          t.replaceChildren(image);
+          if (near) box.scrollTop = box.scrollHeight;
+        }).catch(noop);
+      }
       var meta = el("div", "meta", date.toLocaleTimeString(english ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
       if (m.out) meta.appendChild(el("span", "tick" + (m.read ? " read" : ""), m.del || m.read ? " ✓✓" : " ✓"));
       b.appendChild(meta); hold(b, m); box.appendChild(b);
@@ -528,9 +557,71 @@
       save(); render(); setTimeout(sync, 700);
     });
   });
+  var sendingPhoto = false, photosAvailable = false;
+  $("b-photo").addEventListener("click", function () { $("f-photo").click(); });
+  $("f-photo").addEventListener("change", function () {
+    var file = this.files[0], contact = S.contacts[S.peer], email = S.email, ttl = TTL[S.ttl];
+    this.value = "";
+    if (!file || !contact || sendingPhoto || !photosAvailable) return;
+    if (!contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
+    sendingPhoto = true;
+    $("b-photo").disabled = true;
+    $("e-chat").textContent = "";
+    var id = crypto.randomUUID();
+    var key = photoKey(email, id);
+    img(file, 640, .72, false).then(function (data) {
+      return data.length <= 69000 ? data : img(file, 400, .58, false);
+    }).then(function (data) {
+      if (!data.startsWith("data:image/jpeg;base64,") || data.length > 69000 || S.email !== email || !S.id) {
+        throw new Error("invalid photo");
+      }
+      return kv(key, data).then(function () { return enc(contact.publicKey, data); });
+    }).then(function (ciphertext) {
+      if (S.email !== email || !S.id) return;
+      var body = { kind: "photo", id: id, to: contact.id, ciphertext: ciphertext, ttlSeconds: ttl };
+      return api("POST", "/api/messages", body).then(function (r) {
+        return r.error === "network" && S.email === email && S.id ? api("POST", "/api/messages", body) : r;
+      }).then(function (r) {
+        if (!r.ok) {
+          if (r.error !== "network") kv(key, null).catch(noop);
+          throw new Error("photo send failed");
+        }
+        if (S.email !== email || !S.id) return;
+        if (!S.msgs[id]) {
+          S.msgs[id] = { id: id, peer: contact.id, out: true, photo: true, ts: r.createdAt, exp: ttl ? r.createdAt + ttl * 1000 : null };
+        }
+        save(); render(); setTimeout(sync, 700);
+      });
+    }).catch(function () {
+      if (S.email === email && S.peer === contact.id) $("e-chat").textContent = T("sendFail");
+    }).then(function () {
+      sendingPhoto = false;
+      $("b-photo").disabled = !photosAvailable;
+    });
+  });
+  function receivePhoto(m, mine, peer, account) {
+    var key = photoKey(S.email, m.id), payload = m.ciphertext.slice(6);
+    if (!payload) return Promise.resolve();
+    return kv(key).then(function (data) {
+      if (data) return true;
+      var need = S.contacts[peer] ? Promise.resolve() : loadContacts();
+      return need.then(function () {
+        var c = S.contacts[peer];
+        return c && c.publicKey ? dec(c.publicKey, payload) : null;
+      }).then(function (image) {
+        if (!image || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(image)) return false;
+        return kv(key, image).then(function () { return true; });
+      });
+    }).then(function (stored) {
+      if (!stored || mine || S.id !== account) return;
+      return api("POST", "/api/messages/photo-saved", { id: m.id }).then(function (r) {
+        if (!r.ok) throw new Error("photo receipt failed");
+      });
+    });
+  }
   function markRead() {
     if (!S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
-    var ids = msgsOf(S.peer).filter(function (m) { return !m.out && !m.read; }).map(function (m) { return m.id; });
+    var ids = msgsOf(S.peer).filter(function (m) { return !m.out && !m.read && (!m.photo || m.del); }).map(function (m) { return m.id; });
     if (!ids.length) return;
     api("POST", "/api/messages/read", { ids: ids }).then(function (r) {
       if (r.ok) { ids.forEach(function (i) { if (S.msgs[i]) S.msgs[i].read = Date.now(); }); save(); render(); }
@@ -544,10 +635,24 @@
     var account = S.id;
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
       if (!r.ok || S.id !== account) return;
-      var changed = false, newIncoming = [];
+      photosAvailable = r.photos === true;
+      $("b-photo").disabled = sendingPhoto || !photosAvailable;
+      var changed = false, newIncoming = [], retryPhoto = false;
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
-        if (m.deletedAt) { if (old) { delete S.msgs[m.id]; changed = true; } return null; }
+        if (m.deletedAt) { if (old) { forgetMessage(m.id); changed = true; } return null; }
+        if (typeof m.ciphertext === "string" && m.ciphertext.startsWith("photo:")) {
+          return receivePhoto(m, mine, peer, account).catch(function () {
+            retryPhoto = true;
+          }).then(function () {
+            if (S.id !== account) return;
+            if (!old && !mine && !m.readAt) newIncoming.push(m.createdAt);
+            if (!old || old.del !== m.deliveredAt || old.read !== m.readAt) {
+              S.msgs[m.id] = { id: m.id, peer: peer, out: mine, photo: true, ts: m.createdAt, del: m.deliveredAt, read: m.readAt, exp: m.expiresAt };
+              changed = true;
+            }
+          });
+        }
         if (old) { if (old.del !== m.deliveredAt || old.read !== m.readAt) { old.del = m.deliveredAt; old.read = m.readAt; changed = true; } return null; }
         changed = true;
         if (!mine && !m.readAt && (!m.expiresAt || m.expiresAt > Date.now())) newIncoming.push(m.createdAt);
@@ -560,13 +665,14 @@
         });
       });
       return Promise.all(jobs).then(function () {
-        r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
+        if (S.id !== account) return;
+        if (!retryPhoto) r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
         if (S.id === account && Nat && U.notif !== 0 && !document.hidden && newIncoming.length) {
           Nat.notifyMessages({ timestamps: newIncoming, lang: getLang() }).catch(noop);
         }
         markRead();
-        if (r.messages.length >= 200) setTimeout(sync, 50);
+        if (!retryPhoto && r.messages.length >= 200) setTimeout(sync, 50);
       });
     }).then(function () { S.busy = false; }, function () { S.busy = false; });
   }

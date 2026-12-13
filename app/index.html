@@ -64,10 +64,48 @@
   .link:disabled { color: var(--muted); }
   .row { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
   .error { min-height: 22px; margin: 10px 0 0; color: var(--danger); font-size: 14px; }
-  .otp { display: flex; gap: 10px; direction: ltr; justify-content: space-between; }
+  .otp { position: relative; display: flex; gap: 10px; direction: ltr; justify-content: space-between; }
   .otp input { width: 100%; min-width: 0; height: 58px; text-align: center; font: inherit; font-size: 24px; font-weight: 700; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; }
   .otp input:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(108,92,231,.18); }
-  .otp.bad input { border-color: var(--danger); }
+  .otp input:nth-child(1) { --merge: 2.5; }
+  .otp input:nth-child(2) { --merge: 1.5; }
+  .otp input:nth-child(3) { --merge: .5; }
+  .otp input:nth-child(4) { --merge: -.5; }
+  .otp input:nth-child(5) { --merge: -1.5; }
+  .otp input:nth-child(6) { --merge: -2.5; }
+  .otp.bad { --result: var(--danger); }
+  .otp.good { --result: #15803d; }
+  .otp-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .otp:is(.bad, .good) input {
+    color: var(--result); border-color: var(--result);
+    animation: otp-merge 290ms ease-in forwards;
+  }
+  .otp-result {
+    display: none; position: absolute; inset: 0; margin: auto;
+    width: 52px; height: 52px; border: 2px solid currentColor; border-radius: 50%;
+    color: var(--result); background: var(--surface); align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .otp:is(.bad, .good) .otp-result { display: flex; animation: otp-result 220ms 195ms ease-out both; }
+  .otp.bad .otp-result::before {
+    content: ""; width: 29px; height: 3px; border-radius: 2px; background: currentColor; transform: rotate(-45deg);
+  }
+  .otp.good .otp-result::before {
+    content: ""; width: 20px; height: 11px; border: solid currentColor; border-width: 0 0 3px 3px;
+    transform: translateY(-2px) rotate(-45deg);
+  }
+  @keyframes otp-merge {
+    75% { opacity: .8; }
+    to { transform: translateX(calc(var(--merge) * (100% + 10px))) scale(.55); opacity: 0; }
+  }
+  @keyframes otp-result {
+    from { opacity: 0; transform: scale(.65); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .otp:is(.bad, .good) input { animation: none; opacity: 0; }
+    .otp:is(.bad, .good) .otp-result { animation: none; }
+  }
 
   /* بالا و پایین */
   #home, #chat, #settings, #about { justify-content: flex-start; align-items: stretch; padding: 0; }
@@ -140,6 +178,9 @@
   #zoom { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
   #zoom img { width: min(92vw, 80vh); height: min(92vw, 80vh); object-fit: cover; border-radius: 24px; }
   .av img, #st-av img { cursor: zoom-in; }
+  .chat-photo { display: block; max-width: 100%; max-height: 260px; border-radius: 10px; cursor: zoom-in; }
+  .photo-btn { flex: none; width: 40px; height: 46px; color: var(--violet); font-size: 21px; }
+  .photo-btn:disabled { opacity: .4; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
@@ -174,7 +215,9 @@
       <input inputmode="numeric" maxlength="1" aria-label="4">
       <input inputmode="numeric" maxlength="1" aria-label="5">
       <input inputmode="numeric" maxlength="1" aria-label="6">
+      <span class="otp-result" aria-hidden="true"></span>
     </div>
+    <span id="otp-status" class="otp-status" role="status"></span>
     <p class="error" id="e-code" role="alert"></p>
     <button class="btn" id="b-code" type="submit" data-i="login"></button>
     <div class="row">
@@ -227,6 +270,8 @@
   <p class="error" id="e-chat" role="alert"></p>
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
+    <input type="file" id="f-photo" accept="image/*" hidden>
+    <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" title="Photo" disabled>&#128206;</button>
     <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
     <button class="sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
   </form>
@@ -373,7 +418,19 @@
     });
   }
   var boxes = Array.prototype.slice.call(document.querySelectorAll("#otp input"));
-  function clearOtp() { boxes.forEach(function (b) { b.value = ""; }); $("otp").classList.remove("bad"); $("e-code").textContent = ""; }
+  var verifyingOtp = false;
+  function clearOtp(keepError) {
+    boxes.forEach(function (b) { b.value = ""; });
+    $("otp").classList.remove("bad", "good");
+    $("otp-status").textContent = "";
+    if (!keepError) $("e-code").textContent = "";
+  }
+  function setOtpBusy(busy) {
+    verifyingOtp = busy;
+    boxes.forEach(function (box) { box.readOnly = busy; });
+    $("b-code").disabled = busy;
+    $("b-back").disabled = busy;
+  }
   function otpValue() { return boxes.map(function (b) { return b.value; }).join(""); }
   boxes.forEach(function (box, i) {
     box.addEventListener("input", function () {
@@ -382,8 +439,9 @@
       if (d && i < boxes.length - 1) boxes[i + 1].focus();
       if (otpValue().length === 6) $("f-code").requestSubmit();
     });
-    box.addEventListener("keydown", function (e) { if (e.key === "Backspace" && !box.value && i > 0) { boxes[i - 1].focus(); boxes[i - 1].value = ""; } });
+    box.addEventListener("keydown", function (e) { if (!verifyingOtp && e.key === "Backspace" && !box.value && i > 0) { boxes[i - 1].focus(); boxes[i - 1].value = ""; } });
     box.addEventListener("paste", function (e) {
+      if (verifyingOtp) { e.preventDefault(); return; }
       var d = digits((e.clipboardData || window.clipboardData).getData("text")).slice(0, 6);
       if (!d) return; e.preventDefault();
       d.split("").forEach(function (c, k) { boxes[k].value = c; });
@@ -393,17 +451,46 @@
   });
   $("f-code").addEventListener("submit", function (ev) {
     ev.preventDefault();
+    if (verifyingOtp) return;
     var code = otpValue();
     if (code.length !== 6) { $("e-code").textContent = T("e_invalid_input"); return; }
-    var btn = $("b-code"); btn.disabled = true; btn.textContent = T("checking");
+    setOtpBusy(true);
+    var btn = $("b-code");
+    btn.textContent = T("checking");
+    $("e-code").textContent = "";
     post("/api/otp/verify", { email: email, code: code }).then(function (r) {
-      btn.disabled = false; btn.textContent = T("login");
-      if (!r.ok) { $("otp").classList.add("bad"); $("e-code").textContent = T("e_" + r.error) !== "e_" + r.error ? T("e_" + r.error) : T("e_network"); return; }
-      store("sisi_token", r.token); store("sisi_email", r.user.email); window.sisiStart(r.user.email);
+      if (!r.ok) {
+        var key = "e_" + r.error;
+        $("e-code").textContent = T(key) !== key ? T(key) : T("e_network");
+        if (r.error === "wrong_code") {
+          $("otp").classList.add("bad");
+          setTimeout(function () {
+            clearOtp(true);
+            setOtpBusy(false);
+            btn.textContent = T("login");
+            boxes[0].focus();
+          }, 640);
+        } else {
+          setOtpBusy(false);
+          btn.textContent = T("login");
+        }
+        return;
+      }
+      stopCountdown();
+      $("otp").classList.add("good");
+      $("otp-status").textContent = T("otpSuccess");
+      store("sisi_token", r.token);
+      store("sisi_email", r.user.email);
+      setTimeout(function () {
+        clearOtp();
+        setOtpBusy(false);
+        btn.textContent = T("login");
+        window.sisiStart(r.user.email);
+      }, 520);
     });
   });
   $("b-back").addEventListener("click", function () { stopCountdown(); show("s-email"); $("email").focus(); });
-  $("b-resend").addEventListener("click", function () { sendCode(email, $("b-resend"), $("e-code")); });
+  $("b-resend").addEventListener("click", function () { if (!verifyingOtp) sendCode(email, $("b-resend"), $("e-code")); });
   function startCountdown() {
     stopCountdown();
     var left = 60, b = $("b-resend"); b.disabled = true; b.textContent = T("resend") + " (" + left + ")";

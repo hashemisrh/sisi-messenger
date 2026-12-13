@@ -14,6 +14,8 @@
     e_too_soon: ["یک دقیقه صبر کن و دوباره امتحان کن.", "Wait a minute and try again."],
     e_mail_failed: ["ایمیل فرستاده نشد. کمی بعد دوباره امتحان کن.", "Couldn't send the email. Try again soon."],
     e_expired: ["کد منقضی شده است. کد جدید بگیر.", "The code expired. Request a new one."],
+    photoMessage: ["عکس", "Photo"],
+    otpSuccess: ["?? ????? ??.", "Code verified."],
     e_wrong_code: ["کد درست نیست. دوباره بنویس.", "Wrong code. Try again."],
     e_too_many_attempts: ["تلاش‌ها زیاد بود. کد جدید بگیر.", "Too many attempts. Request a new code."],
     e_network: ["اتصال برقرار نشد. اینترنتت را بررسی کن.", "Can't connect. Check your internet."],
