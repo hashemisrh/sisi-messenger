@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.7", API = "";
+  var VERSION = "0.5.8", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -50,6 +50,7 @@
     $("ab-diag").textContent = "app " + VERSION + " | native: " + IS_NATIVE + " | SisiNative: " + !!Nat;
     $("b-photo").setAttribute("aria-label", T("photoMessage"));
     $("b-photo").title = T("photoMessage");
+    labelVoiceButton();
     $("sel-lang").value = U.lang; $("sel-theme").value = U.theme;
     if (window.sisiRelabel) window.sisiRelabel();
     swatches();
@@ -180,9 +181,11 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function out() { stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function photoKey(email, id) { return "photo:" + email + ":" + id; }
+  function audioKey(email, id) { return "audio:" + email + ":" + id; }
   function forgetMessage(id) {
+    if (S.msgs[id] && S.msgs[id].audio) kv(audioKey(S.email, id), null).catch(noop);
     if (S.msgs[id] && S.msgs[id].photo) kv(photoKey(S.email, id), null).catch(noop);
     delete S.msgs[id];
   }
@@ -199,7 +202,7 @@
   // ---------- ناوبری (دکمه‌ی بازگشت اندروید هم کار می‌کند) ----------
   function go(id) { if (id !== "lock") S.cur = id; window.sisiShow(id); }
   function nav(id) { if (!IS_NATIVE) history.pushState({ s: id }, ""); go(id); }
-  function leaveChat() { S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
+  function leaveChat() { stopRecording(true); S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
     if ($("lock").classList.contains("active")) {
@@ -418,7 +421,7 @@
       }
       mid.appendChild(nameRow);
       if (S.names[r.c.id]) mid.appendChild(el("span", "em", r.c.email));
-      mid.appendChild(el("span", "pv", r.last ? (r.last.photo ? T("photoMessage") : r.last.text) : T("startChat")));
+      mid.appendChild(el("span", "pv", r.last ? (r.last.audio ? T("audioMessage") : r.last.photo ? T("photoMessage") : r.last.text) : T("startChat")));
       it.appendChild(mid);
       it.addEventListener("click", function () { openChat(r.c.id); });
       L.appendChild(it);
@@ -479,7 +482,7 @@
       [T("delMe"), function () { delMsg(m, "me"); }, true],
       [T("delAll"), function () { delMsg(m, "all"); }, true]
     ];
-    if (!m.photo) actions.unshift([T("copy"), function () { if (navigator.clipboard) navigator.clipboard.writeText(m.text); }]);
+    if (!m.photo && !m.audio) actions.unshift([T("copy"), function () { if (navigator.clipboard) navigator.clipboard.writeText(m.text); }]);
     sheet("", actions);
   }
   function delMsg(m, scope) {
@@ -521,6 +524,9 @@
   });
   function renderChat() {
     var box = $("msgs"), near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    var players = new Map(Array.from(box.querySelectorAll("audio[data-message-id]"), function (player) {
+      return [player.dataset.messageId, player];
+    }));
     box.textContent = "";
     var english = getLang() === "en";
     var dateLabel = new Intl.DateTimeFormat(english ? "en-GB" : "fa-IR", {
@@ -549,6 +555,21 @@
           if (near) box.scrollTop = box.scrollHeight;
         }).catch(noop);
       }
+      if (m.audio) {
+        t.textContent = T("audioMessage");
+        var player = players.get(m.id);
+        if (player) t.replaceChildren(player);
+        else kv(audioKey(S.email, m.id)).then(function (data) {
+          if (!t.isConnected) return;
+          if (!data) { t.textContent = T("audioUnavailable"); return; }
+          var audio = el("audio", "chat-audio");
+          audio.dataset.messageId = m.id;
+          audio.controls = true; audio.preload = "metadata"; audio.src = data;
+          audio.setAttribute("aria-label", T("audioMessage"));
+          t.replaceChildren(audio);
+          if (near) box.scrollTop = box.scrollHeight;
+        }).catch(noop);
+      }
       var meta = el("div", "meta", date.toLocaleTimeString(english ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
       if (m.out) meta.appendChild(el("span", "tick" + (m.read ? " read" : ""), m.del || m.read ? " ✓✓" : " ✓"));
       b.appendChild(meta); hold(b, m); box.appendChild(b);
@@ -573,8 +594,13 @@
     });
   });
   var sendingPhoto = false, photosAvailable = false;
-  $("b-photo").addEventListener("click", function () { $("f-photo").click(); });
-  $("f-photo").addEventListener("change", function () {
+  $("b-photo").addEventListener("click", function () {
+    sheet(T("photoMessage"), [
+      [T("takePhoto"), function () { $("f-camera").click(); }],
+      [T("choosePhoto"), function () { $("f-photo").click(); }]
+    ]);
+  });
+  function sendSelectedPhoto() {
     var file = this.files[0], contact = S.contacts[S.peer], email = S.email, ttl = TTL[S.ttl];
     this.value = "";
     if (!file || !contact || sendingPhoto || !photosAvailable) return;
@@ -613,7 +639,9 @@
       sendingPhoto = false;
       $("b-photo").disabled = !photosAvailable;
     });
-  });
+  }
+  $("f-photo").addEventListener("change", sendSelectedPhoto);
+  $("f-camera").addEventListener("change", sendSelectedPhoto);
   function receivePhoto(m, mine, peer, account) {
     var key = photoKey(S.email, m.id), payload = m.ciphertext.slice(6);
     if (!payload) return Promise.resolve();
@@ -634,10 +662,150 @@
       });
     });
   }
+  var maxAudioBytes = 3 * 1024 * 1024;
+  var audioAvailable = false, sendingAudio = false, requestingMic = false, recording = null;
+  function labelVoiceButton() {
+    var button = $("b-voice");
+    var label = T(recording ? "sendRecording" : "audioMessage");
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.classList.toggle("recording", !!recording);
+    button.disabled = !audioAvailable || sendingAudio || requestingMic;
+  }
+  function stopRecording(discard) {
+    if (!recording) return;
+    recording.discard = discard;
+    if (recording.recorder.state !== "inactive") recording.recorder.stop();
+  }
+  function recordAudio() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      $("e-chat").textContent = T("micUnavailable"); return;
+    }
+    var peer = S.peer, email = S.email;
+    requestingMic = true; labelVoiceButton();
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      if (S.peer !== peer || S.email !== email || !S.id || document.hidden || $("lock").classList.contains("active")) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        return;
+      }
+      var recorder;
+      try { recorder = new MediaRecorder(stream); }
+      catch (err) { stream.getTracks().forEach(function (track) { track.stop(); }); throw err; }
+      var session = { recorder: recorder, discard: false }, chunks = [], bytes = 0;
+      recorder.ondataavailable = function (event) {
+        if (!event.data.size) return;
+        chunks.push(event.data); bytes += event.data.size;
+        if (bytes >= maxAudioBytes - 65536 && recording === session && recorder.state === "recording") stopRecording(false);
+      };
+      recorder.onstop = function () {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        if (recording !== session) return;
+        recording = null; labelVoiceButton();
+        if (!session.discard && S.peer === peer && S.email === email && S.id && bytes) {
+          sendAudio(new Blob(chunks, { type: recorder.mimeType || chunks[0].type }));
+        }
+      };
+      recorder.onerror = function () {
+        session.discard = true; stream.getTracks().forEach(function (track) { track.stop(); });
+        recording = null; labelVoiceButton(); $("e-chat").textContent = T("micUnavailable");
+      };
+      try { recorder.start(500); }
+      catch (err) { stream.getTracks().forEach(function (track) { track.stop(); }); throw err; }
+      recording = session;
+    }).catch(function () { $("e-chat").textContent = T("micUnavailable"); }).then(function () {
+      requestingMic = false; labelVoiceButton();
+    });
+  }
+  function audioData(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+  function validAudio(data) {
+    return typeof data === "string" && data.length <= 4194600 &&
+      /^data:audio\/[a-z0-9.+-]+(?:;codecs=[a-z0-9., +_-]+)?;base64,[A-Za-z0-9+/]+={0,2}$/i.test(data);
+  }
+  function normalizeAudioFile(file) {
+    if (file.type && file.type !== "application/octet-stream") return file;
+    var ext = (file.name || "").split(".").pop().toLowerCase();
+    var types = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav",
+      ogg: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", flac: "audio/flac", amr: "audio/amr" };
+    return types[ext] ? file.slice(0, file.size, types[ext]) : file;
+  }
+  function sendAudio(file) {
+    var contact = S.contacts[S.peer], email = S.email;
+    if (!file || !contact || !audioAvailable || sendingAudio) return;
+    if (!file.size || file.size > maxAudioBytes) { $("e-chat").textContent = T("audioLimit"); return; }
+    if (!contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
+    file = normalizeAudioFile(file);
+    if (!/^audio\//i.test(file.type)) { $("e-chat").textContent = T("audioInvalid"); return; }
+    sendingAudio = true; labelVoiceButton(); $("e-chat").textContent = "";
+    var id = crypto.randomUUID(), key = audioKey(email, id);
+    audioData(file).then(function (data) {
+      if (!validAudio(data)) throw new Error("invalid audio");
+      if (S.email !== email || !S.id) return;
+      return kv(key, data).then(function () { return enc(contact.publicKey, data); });
+    }).then(function (ciphertext) {
+      if (!ciphertext || S.email !== email || !S.id) return;
+      var body = { id: id, to: contact.id, ciphertext: ciphertext };
+      return api("POST", "/api/messages/audio", body).then(function (r) {
+        return r.error === "network" && S.email === email && S.id ? api("POST", "/api/messages/audio", body) : r;
+      }).then(function (r) {
+        if (!r.ok) {
+          if (r.error !== "network") kv(key, null).catch(noop);
+          throw new Error("audio send failed");
+        }
+        if (S.email !== email || !S.id) return;
+        if (!S.msgs[id]) S.msgs[id] = { id: id, peer: contact.id, out: true, audio: true, ts: r.createdAt };
+        save(); render(); setTimeout(sync, 700);
+      });
+    }).catch(function () {
+      if (S.email === email && S.peer === contact.id) $("e-chat").textContent = T("sendFail");
+    }).then(function () { sendingAudio = false; labelVoiceButton(); });
+  }
+  $("b-voice").addEventListener("click", function () {
+    if (recording) { stopRecording(false); return; }
+    sheet(T("audioMessage"), [
+      [T("recordAudio"), recordAudio],
+      [T("chooseAudio"), function () { $("f-audio").click(); }]
+    ]);
+  });
+  $("f-audio").addEventListener("change", function () {
+    var file = this.files[0]; this.value = ""; sendAudio(file);
+  });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) stopRecording(true); });
+
+  function receiveAudio(m, mine, peer, account) {
+    var key = audioKey(S.email, m.id);
+    return kv(key).then(function (stored) {
+      if (stored) return true;
+      if (m.createdAt < Date.now() - 30 * 86400000) return false;
+      return api("GET", "/api/messages/audio?id=" + encodeURIComponent(m.id)).then(function (r) {
+        if (r.error === "audio_unavailable") return false;
+        if (!r.ok) throw new Error("audio download failed");
+        var need = S.contacts[peer] ? Promise.resolve() : loadContacts();
+        return need.then(function () {
+          var contact = S.contacts[peer];
+          return contact && contact.publicKey ? dec(contact.publicKey, r.ciphertext) : null;
+        }).then(function (data) {
+          if (!validAudio(data)) return false;
+          return kv(key, data).then(function () { return true; });
+        });
+      });
+    }).then(function (stored) {
+      if (!stored || mine || m.deliveredAt || S.id !== account) return;
+      return api("POST", "/api/messages/audio-saved", { id: m.id }).then(function (r) {
+        if (!r.ok) throw new Error("audio receipt failed");
+      });
+    });
+  }
   var readPending = false;
   function markRead() {
     if (readPending || !S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
-    var ids = msgsOf(S.peer).filter(function (m) { return isUnread(m) && (!m.photo || m.del); }).slice(0, 100).map(function (m) { return m.id; });
+    var ids = msgsOf(S.peer).filter(function (m) { return isUnread(m) && (!(m.photo || m.audio) || m.del || m.audio && m.ts < Date.now() - 30 * 86400000); }).slice(0, 100).map(function (m) { return m.id; });
     if (!ids.length) return;
     var account = S.id;
     readPending = true;
@@ -658,20 +826,33 @@
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
       if (!r.ok || S.id !== account) return;
       photosAvailable = r.photos === true;
+      audioAvailable = r.audio === true; labelVoiceButton();
       $("b-photo").disabled = sendingPhoto || !photosAvailable;
-      var changed = false, newIncoming = [], retryPhoto = false;
+      var changed = false, newIncoming = [], retryMedia = false;
+      var audioQueue = Promise.resolve();
       var jobs = r.messages.map(function (m) {
         var mine = m.from === S.id, peer = mine ? m.to : m.from, old = S.msgs[m.id];
         if (m.deletedAt) { if (old) { forgetMessage(m.id); changed = true; } return null; }
         if (old && old.read && !m.readAt) m.readAt = old.read;
-        if (typeof m.ciphertext === "string" && m.ciphertext.startsWith("photo:")) {
-          return receivePhoto(m, mine, peer, account).catch(function () {
-            retryPhoto = true;
+        var audio = m.ciphertext === "audio:";
+        if (audio || typeof m.ciphertext === "string" && m.ciphertext.startsWith("photo:")) {
+          var receipt;
+          if (audio) {
+            receipt = audioQueue.then(function () {
+              if (S.id !== account || old && old.del) return;
+              return receiveAudio(m, mine, peer, account);
+            });
+            audioQueue = receipt.catch(noop);
+          } else {
+            receipt = receivePhoto(m, mine, peer, account);
+          }
+          return receipt.catch(function () {
+            retryMedia = true;
           }).then(function () {
             if (S.id !== account) return;
             if (!old && !mine && !m.readAt) newIncoming.push(m.createdAt);
             if (!old || old.del !== m.deliveredAt || old.read !== m.readAt) {
-              S.msgs[m.id] = { id: m.id, peer: peer, out: mine, photo: true, ts: m.createdAt, del: m.deliveredAt, read: m.readAt, exp: m.expiresAt };
+              S.msgs[m.id] = { id: m.id, peer: peer, out: mine, photo: !audio, audio: audio, ts: m.createdAt, del: m.deliveredAt, read: m.readAt, exp: m.expiresAt };
               changed = true;
             }
           });
@@ -689,11 +870,11 @@
       });
       return Promise.all(jobs).then(function () {
         if (S.id !== account) return;
-        if (!retryPhoto) r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
+        if (!retryMedia) r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
         updateMessageAlert(newIncoming);
         markRead();
-        if (!retryPhoto && r.messages.length >= 200) setTimeout(sync, 50);
+        if (!retryMedia && r.messages.length >= 200) setTimeout(sync, 50);
       });
     }).then(function () { S.busy = false; }, function () { S.busy = false; });
   }

@@ -183,6 +183,11 @@
   .photo-btn { flex: none; width: 40px; height: 46px; display: grid; place-items: center; color: var(--muted); border-radius: 50%; }
   .photo-btn:active:not(:disabled) { color: var(--violet); background: var(--line); }
   .photo-btn svg { width: 24px; height: 24px; }
+  .chat-audio { width: min(235px, 60vw); height: 42px; display: block; }
+  .stop-mic { display: none; width: 14px; height: 14px; border-radius: 3px; background: currentColor; }
+  #b-voice.recording { color: var(--danger); }
+  #b-voice.recording svg { display: none; }
+  #b-voice.recording .stop-mic { display: block; }
   .photo-btn:disabled { opacity: .4; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
@@ -274,7 +279,10 @@
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
     <input type="file" id="f-photo" accept="image/*" hidden>
-    <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" title="Photo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.6l-9.2 9.2a5.4 5.4 0 0 1-7.6-7.6l10-10a3.6 3.6 0 0 1 5.1 5.1l-10 10a1.8 1.8 0 0 1-2.5-2.5l9.1-9.1"/></svg></button>
+    <input type="file" id="f-camera" accept="image/*" capture="environment" hidden>
+    <input type="file" id="f-audio" accept="audio/*" hidden>
+    <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.4"/><path d="m3.5 17 4-4 3 3 4-5 6 6"/></svg></button>
+    <button class="link photo-btn" id="b-voice" type="button" aria-label="Audio" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5v.5a6.5 6.5 0 0 0 13 0v-.5M12 18.5V22m-3 0h6"/></svg><span class="stop-mic" aria-hidden="true"></span></button>
     <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
     <button class="sendbtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
   </form>
