@@ -226,13 +226,34 @@
     background: linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%),
       linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%);
   }
-  #group-profile { width: min(390px, calc(100% - 24px)); max-height: 85vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); }
-  #group-profile::backdrop { background: rgba(0,0,0,.45); }
+  #group-profile, #group-picker { width: min(390px, calc(100% - 24px)); max-height: 85vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); }
+  #group-profile::backdrop, #group-picker::backdrop { background: rgba(0,0,0,.45); }
   #group-profile textarea { height: 85px; resize: vertical; }
   #group-profile input[type=file] { height: auto; padding: 9px; }
   #group-preview { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; margin-bottom: 6px; }
   .group-info-description { font-size: 13px; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; margin: 4px 0; }
   .group-sender { display: block; font-size: 12px; color: var(--violet); margin-bottom: 3px; overflow-wrap: anywhere; }
+  .group-marker { display: inline-flex; flex: none; align-items: center; color: var(--muted); }
+  .group-marker svg, .group-contact svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .group-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .group-picker-head h2 { font-size: 17px; margin: 0; }
+  #group-picker-search { height: 44px; direction: inherit; }
+  #group-picker-list { overflow: auto; overscroll-behavior: contain; max-height: min(45dvh, 360px); margin-top: 8px; }
+  .group-contact { width: 100%; display: flex; align-items: center; gap: 10px; text-align: start; padding: 8px 6px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+  .group-contact:active:not(:disabled) { background: var(--line); }
+  .group-contact:disabled { cursor: default; }
+  .group-contact .av { width: 36px; height: 36px; pointer-events: none; }
+  .group-contact-text { display: grid; flex: 1; min-width: 0; }
+  .group-contact-text b, .group-contact-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group-contact-text b { font-size: 14px; }
+  .group-contact-text small, .group-picker-empty, #group-picker-status { color: var(--muted); font-size: 12px; }
+  .group-contact-action { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--violet); background: var(--line); }
+  .group-contact.is-member .group-contact-action { color: var(--muted); background: transparent; }
+  .group-contact-email { min-height: 46px; color: var(--violet); overflow-wrap: anywhere; }
+  .group-contact-email svg { flex: none; }
+  .group-picker-empty { padding: 8px 2px; }
+  #group-picker-status { margin: 8px 0 0; }
+  #group-picker-status:empty { display: none; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
@@ -428,6 +449,15 @@
   </form>
 </main>
 
+<dialog id="group-picker" aria-labelledby="group-picker-title">
+  <header class="group-picker-head">
+    <h2 id="group-picker-title" data-i="addGroupMember"></h2>
+    <button class="link" id="group-picker-close" type="button" data-i="groupPickerDone"></button>
+  </header>
+  <input class="field" id="group-picker-search" type="search" autocomplete="off" data-p="groupSearchContacts" aria-labelledby="group-picker-title">
+  <div id="group-picker-list"></div>
+  <p id="group-picker-status" role="status"></p>
+</dialog>
 <dialog id="group-profile">
   <form id="group-form">
     <h2 id="group-heading"></h2>

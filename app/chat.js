@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.12", API = "";
+  var VERSION = "0.5.13", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -205,6 +205,7 @@
   function leaveChat() { stopRecording(true); S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
+    if ($("group-picker").open) { $("group-picker").close(); return true; }
     if ($("group-profile").open) { $("group-profile").close(); return true; }
     if ($("lock").classList.contains("active")) {
       if (LM.mode === "unlock") return false;
@@ -305,6 +306,7 @@
   var deviceUnlockPending = false;
   function relock() {
     if (S.id && lock() && !$("lock").classList.contains("active")) {
+      if ($("group-picker").open) $("group-picker").close();
       if ($("group-profile").open) $("group-profile").close();
       $("sheet").hidden = true;
       lockUI("unlock", function () { go(S.cur); openNotification(); sync(); });
@@ -441,6 +443,14 @@
       var nm = el("b", "nm", dname(r.c));
       if (!r.c.group && !S.names[r.c.id]) nm.dir = "ltr";
       nameRow.appendChild(nm);
+      if (r.c.group) {
+        var marker = el("span", "group-marker");
+        marker.setAttribute("role", "img");
+        marker.setAttribute("aria-label", T("groupLabel"));
+        marker.title = T("groupLabel");
+        marker.appendChild(actionIcon("group"));
+        nameRow.appendChild(marker);
+      }
       if (r.unread) {
         var count = r.unread.toLocaleString(getLang() === "en" ? "en-GB" : "fa-IR");
         var badge = el("span", "badge", count);
@@ -496,6 +506,9 @@
     share: "M12 15V3m-4 4 4-4 4 4 M5 11v9h14v-9",
     trash: "M4 7h16 M6 7l1 13h10l1-13 M9 7V4h6v3 M10 10v6m4-6v6",
     everyone: "M4 7h16 M6 7l1 13h10l1-13 M9 7V4h6v3 M10 11l4 4m0-4-4 4",
+    group: "M15 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM4 20v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1M17 5a3 3 0 0 1 0 6m3 2a5 5 0 0 1 2 4",
+    addPerson: "M14 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 19a6 6 0 0 1 6-6h4m5 1v6m-3-3h6",
+    check: "m5 12 4 4L19 6",
     person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21a8 8 0 0 1 16 0"
   };
   function actionIcon(name) {
@@ -1228,11 +1241,7 @@
       var g = r.group, actions = [[T("groupMembers") + " (" + r.members.length + ")", function () { showGroupMembers(g, r.members); }]];
       if (g.admin) {
         actions.push([T("editGroup"), function () { editGroup(g); }]);
-        actions.push([T("addGroupMember"), function () {
-          var email = prompt(T("friendEmail"));
-          if (email) groupCommand("member", id, {email:email}).then(function () { showGroupProfile(id); })
-            .catch(function (err) { alert(groupErrorText(err.message)); });
-        }]);
+        actions.push([T("addGroupMember"), function () { showMemberPicker(id, r.members); }, false, "addPerson"]);
         actions.push([T("groupInvite"), function () {
           var link = API + "/join/" + g.invite;
           if (Nat) Nat.shareMessage({text:link}).catch(function () { prompt(T("groupInvite"), link); });
@@ -1247,6 +1256,91 @@
       if (g.description) $("sh-title").appendChild(el("div", "group-info-description", g.description));
     });
   }
+  var memberPicker = null;
+  function showMemberPicker(id, members) {
+    var recent = new Map();
+    Object.values(S.msgs).forEach(function (message) {
+      recent.set(message.peer, Math.max(recent.get(message.peer) || 0, message.ts));
+    });
+    var contacts = Object.values(S.contacts).filter(function (contact) { return !contact.group && contact.id !== S.id && contact.email; });
+    contacts.sort(function (a, b) {
+      return (recent.get(b.id) || 0) - (recent.get(a.id) || 0) || dname(a).localeCompare(dname(b), getLang());
+    });
+    memberPicker = {
+      id: id, account: S.id, contacts: contacts,
+      members: new Set(members.map(function (member) { return member.email.toLowerCase(); })),
+      pending: new Set()
+    };
+    $("group-picker-search").value = "";
+    $("group-picker-status").textContent = "";
+    renderMemberPicker();
+    $("group-picker").showModal();
+  }
+  function renderMemberPicker() {
+    var state = memberPicker;
+    if (!state) return;
+    var box = $("group-picker-list"), query = $("group-picker-search").value.trim().toLowerCase();
+    box.textContent = "";
+    var visible = state.contacts.filter(function (c) {
+      return dname(c).toLowerCase().includes(query) || c.email.toLowerCase().includes(query);
+    });
+    visible.forEach(function (contact) {
+      var email = contact.email.toLowerCase(), added = state.members.has(email);
+      var row = el("button", "group-contact"), profile = el("span", "group-contact-text");
+      row.type = "button";
+      row.disabled = added || state.pending.has(email);
+      row.appendChild(avEl(contact));
+      profile.appendChild(el("b", "", dname(contact)));
+      if (dname(contact) !== contact.email) profile.appendChild(el("small", "", contact.email));
+      row.appendChild(profile);
+      var icon = el("span", "group-contact-action");
+      icon.title = T(added ? "groupAlreadyMember" : "addGroupMember");
+      icon.appendChild(actionIcon(added ? "check" : "addPerson"));
+      if (added) {
+        row.classList.add("is-member");
+        row.setAttribute("aria-label", dname(contact) + ", " + T("groupAlreadyMember"));
+      }
+      row.appendChild(icon);
+      row.addEventListener("click", function () { addPickedMember(email, dname(contact)); });
+      box.appendChild(row);
+    });
+    var emailMatch = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query) && !visible.some(function (c) { return c.email.toLowerCase() === query; });
+    if (emailMatch) {
+      var byEmail = el("button", "group-contact group-contact-email");
+      byEmail.type = "button";
+      var added = state.members.has(query);
+      byEmail.disabled = added || state.pending.has(query);
+      byEmail.appendChild(actionIcon(added ? "check" : "addPerson"));
+      byEmail.appendChild(el("span", "", T(added ? "groupAlreadyMember" : "groupAddByEmail").replace("{email}", query)));
+      byEmail.addEventListener("click", function () { addPickedMember(query, query); });
+      box.appendChild(byEmail);
+    } else if (!visible.length) {
+      box.appendChild(el("p", "group-picker-empty", T(query ? "groupNoMatches" : "groupNoContacts")));
+    }
+  }
+  function addPickedMember(email, name) {
+    var state = memberPicker;
+    if (!state || S.id !== state.account || state.members.has(email) || state.pending.has(email)) return;
+    state.pending.add(email);
+    $("group-picker-status").textContent = T("groupAddingMember").replace("{name}", name);
+    renderMemberPicker();
+    groupCommand("member", state.id, {email:email}).then(function () {
+      state.members.add(email);
+      if (memberPicker === state && $("group-picker").open) {
+        $("group-picker-status").textContent = T("groupMemberAdded").replace("{name}", name);
+      }
+    }).catch(function (err) {
+      if (memberPicker === state && $("group-picker").open) {
+        $("group-picker-status").textContent = err.message === "not_found" ? T("groupEmailNotFound") : groupErrorText(err.message);
+      }
+    }).then(function () {
+      state.pending.delete(email);
+      if (memberPicker === state && $("group-picker").open) renderMemberPicker();
+    });
+  }
+  $("group-picker-search").addEventListener("input", renderMemberPicker);
+  $("group-picker-close").addEventListener("click", function () { $("group-picker").close(); });
+  $("group-picker").addEventListener("close", function () { memberPicker = null; });
   function showGroupMembers(group, members) {
     sheet(T("groupMembers"), members.map(function (member) {
       var label = member.email + (member.admin ? " · " + T("groupAdmin") : "");
