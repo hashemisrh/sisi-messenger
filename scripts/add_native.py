@@ -28,6 +28,17 @@ if add:
 if "SisiNotifierService" not in m:
     service = '<service android:name=".SisiNotifierService" android:exported="false" android:foregroundServiceType="remoteMessaging" />'
     m = m.replace("</application>", "    " + service + "\n    </application>", 1)
+if 'android:scheme="sisi"' not in m:
+    invite_filter = """    <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="sisi" android:host="group" />
+    </intent-filter>
+    """
+    if "</activity>" not in m:
+        sys.exit("no activity in manifest")
+    m = m.replace("</activity>", invite_filter + "</activity>", 1)
 open(MAN, "w", encoding="utf-8").write(m)
 
 # Allow the Capacitor FileProvider to serve temporary message shares.

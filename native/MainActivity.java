@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
+import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
 
@@ -17,6 +18,7 @@ public class MainActivity extends BridgeActivity {
     static volatile boolean visible;
     static final String EXTRA_PEER = "sisi.notification.peer";
     private String notificationPeer = "";
+    private String groupInvite = "";
 
     String takeNotificationPeer() {
         String peer = notificationPeer;
@@ -24,7 +26,22 @@ public class MainActivity extends BridgeActivity {
         return peer;
     }
 
+    String takeGroupInvite() {
+        String token = groupInvite;
+        groupInvite = "";
+        return token;
+    }
+
     private void captureNotification(Intent intent) {
+        if (intent == null) return;
+        Uri uri = intent.getData();
+        if (uri != null && "sisi".equals(uri.getScheme()) && "group".equals(uri.getHost())) {
+            String path = uri.getPath();
+            if (path != null && path.matches("/[a-f0-9]{64}")) {
+                groupInvite = path.substring(1);
+                intent.setData(null);
+            }
+        }
         String peer = intent.getStringExtra(EXTRA_PEER);
         if (peer != null) {
             notificationPeer = peer;

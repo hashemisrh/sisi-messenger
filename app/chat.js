@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.10", API = "";
+  var VERSION = "0.5.12", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -190,7 +190,7 @@
     delete S.msgs[id];
   }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
-  function dname(c) { return S.names[c.id] || c.email; }
+  function dname(c) { return c.group ? c.title : S.names[c.id] || c.email; }
   function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
   $("zoom").addEventListener("click", function () { $("zoom").hidden = true; });
   function avEl(c, big) {
@@ -205,6 +205,7 @@
   function leaveChat() { stopRecording(true); S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
+    if ($("group-profile").open) { $("group-profile").close(); return true; }
     if ($("lock").classList.contains("active")) {
       if (LM.mode === "unlock") return false;
       if (LM.mode === "recover") lockUI("unlock", LM.done);
@@ -304,6 +305,8 @@
   var deviceUnlockPending = false;
   function relock() {
     if (S.id && lock() && !$("lock").classList.contains("active")) {
+      if ($("group-profile").open) $("group-profile").close();
+      $("sheet").hidden = true;
       lockUI("unlock", function () { go(S.cur); openNotification(); sync(); });
     }
   }
@@ -386,7 +389,7 @@
     return api("GET", "/api/contacts").then(function (r) {
       if (!r.ok) return;
       var m = {}; r.contacts.forEach(function (c) { m[c.id] = c; });
-      S.contacts = m; ls("c:" + S.email, m);
+      S.contacts = Object.assign(m, groups); ls("c:" + S.email, S.contacts);
     });
   }
   function msgsOf(id) {
@@ -395,7 +398,7 @@
   function isUnread(m) { return !m.out && !m.read && (!m.exp || m.exp > Date.now()); }
   function updateMessageAlert(timestamps) {
     if (!Nat || U.notif === 0 || !S.id || document.hidden) return;
-    var unread = Object.values(S.msgs).filter(isUnread);
+    var unread = Object.values(S.msgs).filter(function (m) { return !m.group && isUnread(m); });
     var newest = unread.reduce(function (latest, message) {
       return !latest || message.ts > latest.ts ? message : latest;
     }, null);
@@ -407,6 +410,7 @@
   function openNotification() {
     if (!Nat || !readyForNotification || document.hidden || $("lock").classList.contains("active")) return;
     Nat.takeNotificationPeer().then(function (result) {
+      if (result.invite) joinGroup(result.invite);
       if (result.peer) pendingNotificationPeer = result.peer;
       var peer = pendingNotificationPeer;
       if (!peer || !S.id) return;
@@ -435,7 +439,7 @@
       it.appendChild(avEl(r.c));
       var nameRow = el("div", "name-row");
       var nm = el("b", "nm", dname(r.c));
-      if (!S.names[r.c.id]) nm.dir = "ltr";
+      if (!r.c.group && !S.names[r.c.id]) nm.dir = "ltr";
       nameRow.appendChild(nm);
       if (r.unread) {
         var count = r.unread.toLocaleString(getLang() === "en" ? "en-GB" : "fa-IR");
@@ -445,7 +449,7 @@
       }
       mid.appendChild(nameRow);
       if (S.names[r.c.id]) mid.appendChild(el("span", "em", r.c.email));
-      mid.appendChild(el("span", "pv", r.last ? (r.last.audio ? T("audioMessage") : r.last.photo ? T("photoMessage") : r.last.text) : T("startChat")));
+      mid.appendChild(el("span", "pv", r.last ? (r.last.audio ? T("audioMessage") : r.last.photo ? T("photoMessage") : r.last.text) : r.c.group ? T("groupLabel") : T("startChat")));
       it.appendChild(mid);
       it.addEventListener("click", function () { openChat(r.c.id); });
       L.appendChild(it);
@@ -468,12 +472,13 @@
   // ---------- گفتگو ----------
   function headChat() {
     var c = S.contacts[S.peer]; if (!c) return;
-    $("c-name").textContent = dname(c); $("c-sub").textContent = c.email; $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
+    $("c-name").textContent = dname(c); $("c-sub").textContent = c.group ? T("groupLabel") : c.email;
+    ["b-photo", "b-voice", "b-ttl"].forEach(function (button) { $(button).hidden = !!c.group; }); $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
   }
   function openChat(id) {
     if (S.peer !== id) { stopRecording(true); $("msgs").dataset.init = ""; }
     S.peer = id; $("e-chat").textContent = ""; headChat(); nav("chat"); renderChat();
-    loadContacts().then(function () { if (S.peer === id) { headChat(); $("e-chat").textContent = S.contacts[id].publicKey ? "" : T("noKey"); } });
+    if (!S.contacts[id].group) loadContacts().then(function () { if (S.peer === id && S.contacts[id]) { headChat(); $("e-chat").textContent = S.contacts[id].publicKey ? "" : T("noKey"); } });
     markRead();
   }
   function renameContact() {
@@ -483,7 +488,7 @@
     n = n.trim(); if (n) S.names[c.id] = n; else delete S.names[c.id];
     ls("n:" + S.email, S.names); headChat(); render();
   }
-  $("c-who").addEventListener("click", renameContact);
+  $("c-who").addEventListener("click", function () { if (groups[S.peer]) showGroupProfile(S.peer); else renameContact(); });
 
   var actionIcons = {
     copy: "M8 8h12v12H8z M16 4H4v12",
@@ -513,6 +518,9 @@
     $("sheet").hidden = false;
   }
   $("sh-cancel").addEventListener("click", function () { $("sheet").hidden = true; });
+  $("sheet").addEventListener("contextmenu", function (event) {
+    if (this.classList.contains("message-actions")) event.preventDefault();
+  });
   $("sh-back").addEventListener("click", function () { $("sheet").hidden = true; });
   function hold(b, m) {
     var tm;
@@ -521,6 +529,8 @@
     ["touchend", "touchmove", "touchcancel"].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(tm); }, { passive: true }); });
   }
   function msgMenu(m) {
+    var selection = window.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
     var actions = [
       [T("forwardMessage"), function () { pickForwardContact(m); }, false, "forward"],
       [T("shareMessage"), function () { shareMessage(m); }, false, "share"],
@@ -530,7 +540,7 @@
     if (!m.photo && !m.audio) actions.unshift([T("copy"), function () {
       if (navigator.clipboard) navigator.clipboard.writeText(m.text).catch(actionFailed);
     }, false, "copy"]);
-    sheet(T("messageActions"), actions, true);
+    sheet(T("messageActions"), m.group ? actions.filter(function (action) { return !action[2]; }) : actions, true);
   }
   function actionFailed() { $("e-chat").textContent = T("sendFail"); }
   function messageMedia(m) {
@@ -541,14 +551,14 @@
     });
   }
   function pickForwardContact(m) {
-    var contacts = Object.values(S.contacts).sort(function (a, b) { return dname(a).localeCompare(dname(b), getLang()); });
+    var contacts = Object.values(S.contacts).filter(function (c) { return !c.group || !(m.photo || m.audio); }).sort(function (a, b) { return dname(a).localeCompare(dname(b), getLang()); });
     sheet(contacts.length ? T("forwardTo") : T("forwardNoContacts"), contacts.map(function (contact) {
       return [dname(contact), function () { forwardMessage(m, contact); }, false, "person"];
     }), true);
   }
   function forwardMessage(m, contact) {
     var account = S.id;
-    if (!account || !contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
+    if (!account || !(contact.group || contact.publicKey)) { $("e-chat").textContent = T("noKey"); return; }
     messageMedia(m).then(function (data) {
       if (S.id !== account) return;
       var seconds = m.exp ? Math.floor((m.exp - Date.now()) / 1000) : 0;
@@ -564,6 +574,7 @@
           type: data.slice(5, split - 7)
         }), contact);
       }
+      if (contact.group) return sendGroupText(contact.id, m.text);
       return enc(contact.publicKey, m.text).then(function (ciphertext) {
         if (S.id !== account) return;
         return api("POST", "/api/messages", { to: contact.id, ciphertext: ciphertext, ttlSeconds: seconds }).then(function (r) {
@@ -633,6 +644,7 @@
   }
   $("b-menu").addEventListener("click", function () {
     var c = S.contacts[S.peer]; if (!c) return;
+    if (c.group) { showGroupProfile(c.id); return; }
     sheet(dname(c), [
       [T("renameContact"), renameContact],
       [T("secBtn"), showSec],
@@ -691,6 +703,10 @@
       }
       var meta = el("div", "meta", date.toLocaleTimeString(english ? "en-GB" : "fa-IR", { hour: "2-digit", minute: "2-digit" }) + (m.exp ? " ⏱" : ""));
       if (m.out) meta.appendChild(el("span", "tick" + (m.read ? " read" : ""), m.del || m.read ? " ✓✓" : " ✓"));
+      if (m.group && !m.out) {
+        var sender = S.contacts[m.senderId];
+        b.insertBefore(el("b", "group-sender", sender ? dname(sender) : m.sender), t);
+      }
       b.appendChild(meta); hold(b, m); box.appendChild(b);
     });
     if (near || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = "1"; }
@@ -703,6 +719,13 @@
     e.preventDefault();
     var t = $("msg").value.trim(), c = S.contacts[S.peer];
     if (!t || !c) return;
+    if (c.group) {
+      $("msg").value = ""; grow();
+      sendGroupText(c.id, t).catch(function () {
+        if (S.peer === c.id && !$("msg").value) { $("msg").value = t; grow(); }
+      });
+      return;
+    }
     if (!c.publicKey) { $("e-chat").textContent = T("noKey"); return; }
     $("msg").value = ""; grow(); $("msg").focus();
     enc(c.publicKey, t).then(function (ct) { return api("POST", "/api/messages", { to: c.id, ciphertext: ct, ttlSeconds: TTL[S.ttl] }); }).then(function (r) {
@@ -936,7 +959,8 @@
     if (!ids.length) return;
     var account = S.id;
     readPending = true;
-    api("POST", "/api/messages/read", { ids: ids }).then(function (r) {
+    var path = groups[S.peer] ? "/api/groups/read?id=" + encodeURIComponent(S.peer) : "/api/messages/read";
+    api("POST", path, { ids: groups[S.peer] ? ids.map(function (id) { return id.slice(3); }) : ids }).then(function (r) {
       readPending = false;
       if (!r.ok || S.id !== account) return;
       var now = Date.now();
@@ -1008,7 +1032,7 @@
   }
   function loop() {
     clearTimeout(S.timer);
-    S.timer = setTimeout(function () { sync(); loop(); }, S.cur === "chat" ? 1500 : 4000);
+    S.timer = setTimeout(function () { sync(); syncGroups(); loop(); }, S.cur === "chat" ? 1500 : 4000);
   }
 
   // ---------- شروع ----------
@@ -1048,6 +1072,193 @@
       return (hasBackup ? new Promise(function (res) { recUI("restore", res); }) : Promise.resolve(null)).then(function (k2) { return k2 || newKeys(); });
     });
   }
+  var groups = {}, groupCursor = 0, groupListAt = 0, groupSyncing = false;
+  function groupPath(action, id) { return "/api/groups" + (action ? "/" + action : "") + (id ? "?id=" + encodeURIComponent(id) : ""); }
+  function loadGroups() {
+    groupListAt = Date.now();
+    var account = S.id;
+    return api("GET", groupPath()).then(function (r) {
+      if (!r.ok || S.id !== account) return;
+      var next = {};
+      r.groups.forEach(function (group) {
+        group.group = true;
+        next[group.id] = group;
+      });
+      var changed = JSON.stringify(groups) !== JSON.stringify(next);
+      Object.keys(S.contacts).forEach(function (id) { if (S.contacts[id].group) delete S.contacts[id]; });
+      groups = next;
+      Object.assign(S.contacts, groups);
+      if (changed) {
+        if (S.cur === "chat" && S.peer && !S.contacts[S.peer]) leaveChat();
+        else { render(); if (groups[S.peer]) headChat(); }
+      }
+    });
+  }
+  function syncGroups() {
+    if (!S.id || !S.kp || document.hidden || groupSyncing) return;
+    groupSyncing = true;
+    var account = S.id;
+    (Date.now() - groupListAt > 15000 ? loadGroups() : Promise.resolve()).then(function () {
+      if (S.id !== account || !Object.keys(groups).length) return;
+      return api("GET", groupPath("sync") + "?since=" + groupCursor);
+    }).then(function (r) {
+      if (!r || !r.ok || S.id !== account || !r.messages.length) return;
+      return Promise.all(r.messages.map(function (row) {
+        var key = "gm-" + row.id;
+        if (S.msgs[key]) { if (row.read_at) S.msgs[key].read = row.read_at; return; }
+        return dec(row.sender_key, row.ciphertext).then(function (text) {
+          if (S.id !== account) return;
+          S.msgs[key] = { id: key, group: true, peer: row.group_id, out: row.sender_id === account, senderId: row.sender_id,
+            sender: row.sender || T("groupLabel"), text: text === null ? T("unreadable") : text, ts: row.created_at, read: row.read_at };
+        });
+      })).then(function () {
+        if (S.id !== account) return;
+        save(); render(); markRead();
+        groupCursor = r.messages[r.messages.length - 1].seq;
+        ls("gs:" + S.email, groupCursor);
+        if (r.messages.length === 100) setTimeout(syncGroups, 50);
+      });
+    }).then(function () { groupSyncing = false; }, function () { groupSyncing = false; });
+  }
+  function sendGroupText(id, text) {
+    var account = S.id;
+    return api("GET", groupPath("info", id)).then(function (r) {
+      if (!r.ok || S.id !== account) throw new Error("group_changed");
+      if (r.members.some(function (member) { return !member.public_key; })) throw new Error("group_keys");
+      return Promise.all(r.members.map(function (member) {
+        return enc(member.public_key, text).then(function (ciphertext) { return [member.id, ciphertext]; });
+      }));
+    }).then(function (entries) {
+      if (S.id !== account) throw new Error("group_changed");
+      return api("POST", groupPath("send", id), { envelopes: Object.fromEntries(entries) });
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.error);
+      if (S.id !== account) return false;
+      $("e-chat").textContent = "";
+      S.msgs["gm-" + r.id] = { id: "gm-" + r.id, group: true, peer: id, out: true, text: text, ts: r.createdAt };
+      save(); render(); syncGroups();
+      return true;
+    }).catch(function (err) {
+      $("e-chat").textContent = groupErrorText(err.message);
+      throw err;
+    });
+  }
+  function groupErrorText(code) {
+    return ["invalid_invite", "group_full", "last_admin", "group_changed", "group_keys", "invalid_group"].includes(code)
+      ? T(code) : T("sendFail");
+  }
+  function groupCommand(action, id, body) {
+    return api("POST", groupPath(action, id), body).then(function (r) {
+      if (!r.ok) throw new Error(r.error);
+      return r;
+    });
+  }
+  function joinGroup(input) {
+    var token = /(?:^|\/)([a-f0-9]{64})\/?$/i.exec(String(input || "").trim());
+    if (!token) { alert(T("invalid_invite")); return; }
+    if (!confirm(T("confirmJoin"))) return;
+    groupCommand("join", null, {token:token[1].toLowerCase()}).then(function (r) {
+      return loadGroups().then(function () { if (groups[r.id]) openChat(r.id); syncGroups(); });
+    }).catch(function (err) { alert(groupErrorText(err.message)); });
+  }
+  $("b-groups").addEventListener("click", function () {
+    sheet(T("groupLabel"), [
+      [T("createGroup"), function () { editGroup(null); }],
+      [T("joinGroup"), function () { var input = prompt(T("pasteInvite")); if (input) joinGroup(input); }]
+    ]);
+  });
+  var editingGroup = null, groupPhoto = "", groupPhotoJob = null;
+  function editGroup(group) {
+    editingGroup = group;
+    groupPhoto = group ? group.avatar : "";
+    groupPhotoJob = null;
+    $("group-heading").textContent = T(group ? "editGroup" : "createGroup");
+    $("group-title").value = group ? group.title : "";
+    $("group-description").value = group ? group.description : "";
+    $("group-photo").value = "";
+    $("group-error").textContent = "";
+    drawGroupPhoto();
+    $("group-profile").showModal();
+  }
+  function drawGroupPhoto() {
+    var preview = $("group-preview");
+    preview.hidden = !groupPhoto;
+    if (groupPhoto) preview.src = groupPhoto;
+    else preview.removeAttribute("src");
+    $("group-remove-photo").hidden = !groupPhoto;
+  }
+  $("group-close").addEventListener("click", function () { $("group-profile").close(); });
+  $("group-remove-photo").addEventListener("click", function () {
+    groupPhotoJob = null; groupPhoto = ""; $("group-photo").value = ""; drawGroupPhoto();
+  });
+  $("group-photo").addEventListener("change", function () {
+    var file = this.files[0]; if (!file) return;
+    var job = img(file, 240, .65, true);
+    groupPhotoJob = job;
+    job.then(function (data) {
+      if (groupPhotoJob !== job) return;
+      if (data.length > 48000) return img(file, 160, .55, true);
+      return data;
+    }).then(function (data) {
+      if (groupPhotoJob !== job) return;
+      groupPhotoJob = null;
+      if (data && data.length <= 48000) { groupPhoto = data; drawGroupPhoto(); }
+      else $("group-error").textContent = T("invalid_group");
+    }).catch(function () {
+      if (groupPhotoJob === job) { groupPhotoJob = null; $("group-error").textContent = T("invalid_group"); }
+    });
+  });
+  $("group-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var submit = $("group-save");
+    if (submit.disabled || groupPhotoJob) return;
+    var id = editingGroup && editingGroup.id;
+    submit.disabled = true;
+    groupCommand(id ? "profile" : "", id, {
+      title: $("group-title").value, description: $("group-description").value, avatar: groupPhoto
+    }).then(function (r) {
+      $("group-profile").close();
+      return loadGroups().then(function () { if (groups[r.id]) openChat(r.id); });
+    }).catch(function (err) { $("group-error").textContent = groupErrorText(err.message); })
+      .then(function () { submit.disabled = false; });
+  });
+  function showGroupProfile(id) {
+    api("GET", groupPath("info", id)).then(function (r) {
+      if (!r.ok || S.peer !== id) return;
+      var g = r.group, actions = [[T("groupMembers") + " (" + r.members.length + ")", function () { showGroupMembers(g, r.members); }]];
+      if (g.admin) {
+        actions.push([T("editGroup"), function () { editGroup(g); }]);
+        actions.push([T("addGroupMember"), function () {
+          var email = prompt(T("friendEmail"));
+          if (email) groupCommand("member", id, {email:email}).then(function () { showGroupProfile(id); })
+            .catch(function (err) { alert(groupErrorText(err.message)); });
+        }]);
+        actions.push([T("groupInvite"), function () {
+          var link = API + "/join/" + g.invite;
+          if (Nat) Nat.shareMessage({text:link}).catch(function () { prompt(T("groupInvite"), link); });
+          else prompt(T("groupInvite"), link);
+        }]);
+        actions.push([T("resetInvite"), function () {
+          if (confirm(T("confirmResetInvite"))) groupCommand("invite", id, {}).then(function () { showGroupProfile(id); })
+            .catch(function (err) { alert(groupErrorText(err.message)); });
+        }]);
+      }
+      sheet(g.title, actions, true);
+      if (g.description) $("sh-title").appendChild(el("div", "group-info-description", g.description));
+    });
+  }
+  function showGroupMembers(group, members) {
+    sheet(T("groupMembers"), members.map(function (member) {
+      var label = member.email + (member.admin ? " · " + T("groupAdmin") : "");
+      return [label, function () {
+        if (!group.admin) { showGroupMembers(group, members); return; }
+        sheet(label, [[T(member.admin ? "removeAdmin" : "makeAdmin"), function () {
+          groupCommand("role", group.id, {user:member.id,admin:!member.admin})
+            .then(function () { showGroupProfile(group.id); }).catch(function (err) { alert(groupErrorText(err.message)); });
+        }]], true);
+      }, false, "person"];
+    }), true);
+  }
   function noop() {}
   function requestAlerts() {
     if (!Nat || !S.id) return;
@@ -1073,11 +1284,12 @@
       S.id = r.user.id; S.avatar = r.user.avatar || ""; S.hasBackup = !!r.user.hasBackup;
       return getKeys(S.hasBackup).then(function (kp) {
         S.kp = kp; return api("PUT", "/api/key", { publicKey: kp.pub });
-      }).then(loadContacts).then(function () { go("home"); readyForNotification = true; drawBackupBar(); render(); requestAlerts(); openNotification(); sync(); loop(); });
+      }).then(loadContacts).then(loadGroups).then(function () { go("home"); readyForNotification = true; drawBackupBar(); render(); requestAlerts(); openNotification(); sync(); syncGroups(); loop(); });
     });
   }
   window.sisiStart = function (email) {
     S.email = email; S.token = localStorage.getItem("sisi_token") || "";
+    groups = {}; groupCursor = ls("gs:" + email) || 0; groupListAt = 0;
     S.msgs = ls("m:" + email) || {}; S.since = ls("s:" + email) || 0; S.names = ls("n:" + email) || {}; S.contacts = ls("c:" + email) || {};
     API = window.SISI_API; refreshText();
     if (lock()) lockUI("unlock", boot); else boot();

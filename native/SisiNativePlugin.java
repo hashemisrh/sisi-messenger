@@ -99,7 +99,9 @@ public class SisiNativePlugin extends Plugin {
     public void takeNotificationPeer(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             JSObject result = new JSObject();
-            result.put("peer", ((MainActivity) getActivity()).takeNotificationPeer());
+            MainActivity activity = (MainActivity) getActivity();
+            result.put("peer", activity.takeNotificationPeer());
+            result.put("invite", activity.takeGroupInvite());
             call.resolve(result);
         });
     }

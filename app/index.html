@@ -202,19 +202,37 @@
   #b-voice.recording svg { display: none; }
   #b-voice.recording .stop-mic { display: block; }
   .photo-btn:disabled { opacity: .4; }
-  .message-actions .sh-box { border: 1px solid var(--line); box-shadow: 0 -12px 42px rgba(0,0,0,.18); }
+  .message-actions .sh-box {
+    width: calc(100% - 24px); max-width: 360px;
+    padding: 8px 10px calc(8px + var(--sab));
+    border: 1px solid var(--line); box-shadow: 0 -12px 42px rgba(0,0,0,.18);
+  }
+  .message-actions .sh-box, .message-actions .sh-box * {
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; caret-color: transparent;
+  }
   .message-actions #sh-btns { max-height: 48vh; overflow-y: auto; }
-  .message-actions .sh-title { font-weight: 750; padding: 8px 10px 12px; }
-  .message-actions #sh-btns .btn { display: flex; align-items: center; gap: 12px; text-align: start; border: 0; border-radius: 12px; height: auto; min-height: 44px; margin: 0; padding: 10px; }
-  .message-actions #sh-btns .btn + .btn { margin-top: 2px; }
+  .message-actions .sh-title { font-size: 13px; font-weight: 750; padding: 4px 8px; }
+  .message-actions .btn { font-size: 14px; cursor: pointer; }
+  .message-actions #sh-btns .btn {
+    display: flex; align-items: center; gap: 9px; text-align: start;
+    border: 0; border-radius: 10px; height: auto; min-height: 44px; margin: 0; padding: 6px 8px;
+  }
   .message-actions #sh-btns .btn:active { background: var(--line); }
-  .message-actions #sh-btns svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-  .message-actions #sh-cancel { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+  .message-actions #sh-btns svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .message-actions #sh-cancel { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; margin-top: 6px; }
   .message-actions #sh-cancel::before {
     content: ""; width: 14px; height: 14px;
     background: linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%),
       linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%);
   }
+  #group-profile { width: min(390px, calc(100% - 24px)); max-height: 85vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 20px; padding: 18px; background: var(--surface); color: var(--ink); }
+  #group-profile::backdrop { background: rgba(0,0,0,.45); }
+  #group-profile textarea { height: 85px; resize: vertical; }
+  #group-profile input[type=file] { height: auto; padding: 9px; }
+  #group-preview { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; margin-bottom: 6px; }
+  .group-info-description { font-size: 13px; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; margin: 4px 0; }
+  .group-sender { display: block; font-size: 12px; color: var(--violet); margin-bottom: 3px; overflow-wrap: anywhere; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
@@ -266,6 +284,7 @@
     <img class="ic" src="icons/icon.svg" alt="">
     <div class="who"><b>sisi</b></div>
     <span class="neti" aria-label="network"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/><path class="slash" d="M3 3l18 18"/></svg></span>
+    <button class="link" id="b-groups" type="button" data-i="groupLabel"></button>
     <button class="link" id="b-add" type="button" data-i="addContact"></button>
     <button class="link" id="b-set" type="button" data-i="settings"></button>
   </header>
@@ -409,6 +428,22 @@
   </form>
 </main>
 
+<dialog id="group-profile">
+  <form id="group-form">
+    <h2 id="group-heading"></h2>
+    <label class="lbl" for="group-title" data-i="groupName"></label>
+    <input class="field" id="group-title" required maxlength="60">
+    <label class="lbl" for="group-description" data-i="groupDescription"></label>
+    <textarea class="field" id="group-description" maxlength="400"></textarea>
+    <label class="lbl" for="group-photo" data-i="photoMessage"></label>
+    <img id="group-preview" alt="" hidden>
+    <input class="field" type="file" id="group-photo" accept="image/*">
+    <button class="link" type="button" id="group-remove-photo" data-i="groupRemovePhoto" hidden></button>
+    <p class="error" id="group-error" role="alert"></p>
+    <button class="btn" type="submit" id="group-save" data-i="groupSave"></button>
+    <button class="btn alt" type="button" id="group-close" data-i="cancel"></button>
+  </form>
+</dialog>
 <div id="zoom" hidden><img id="zoom-img" alt=""></div>
 
 <div id="sheet" hidden>
