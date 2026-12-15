@@ -202,6 +202,19 @@
   #b-voice.recording svg { display: none; }
   #b-voice.recording .stop-mic { display: block; }
   .photo-btn:disabled { opacity: .4; }
+  .message-actions .sh-box { border: 1px solid var(--line); box-shadow: 0 -12px 42px rgba(0,0,0,.18); }
+  .message-actions #sh-btns { max-height: 48vh; overflow-y: auto; }
+  .message-actions .sh-title { font-weight: 750; padding: 8px 10px 12px; }
+  .message-actions #sh-btns .btn { display: flex; align-items: center; gap: 12px; text-align: start; border: 0; border-radius: 12px; height: auto; min-height: 44px; margin: 0; padding: 10px; }
+  .message-actions #sh-btns .btn + .btn { margin-top: 2px; }
+  .message-actions #sh-btns .btn:active { background: var(--line); }
+  .message-actions #sh-btns svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+  .message-actions #sh-cancel { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+  .message-actions #sh-cancel::before {
+    content: ""; width: 14px; height: 14px;
+    background: linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%),
+      linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%);
+  }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }

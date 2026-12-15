@@ -30,6 +30,15 @@ if "SisiNotifierService" not in m:
     m = m.replace("</application>", "    " + service + "\n    </application>", 1)
 open(MAN, "w", encoding="utf-8").write(m)
 
+# Allow the Capacitor FileProvider to serve temporary message shares.
+paths = "android/app/src/main/res/xml/file_paths.xml"
+if os.path.exists(paths):
+    import xml.etree.ElementTree as ET
+    tree = ET.parse(paths)
+    if not any(node.get("name") == "sisi_message_shares" for node in tree.getroot()):
+        ET.SubElement(tree.getroot(), "cache-path", name="sisi_message_shares", path="shared-messages/")
+        tree.write(paths, encoding="utf-8", xml_declaration=True)
+
 # --- gradle: fingerprint library
 G = "android/app/build.gradle"
 g = open(G, encoding="utf-8").read()

@@ -2,6 +2,7 @@ package app.sisi.messenger;
 
 import android.app.NotificationManager;
 import android.app.Notification;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -9,11 +10,14 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.net.Uri;
 import android.provider.Settings;
+import android.util.Base64;
+import android.webkit.MimeTypeMap;
 
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.FragmentActivity;
 
 import com.getcapacitor.JSObject;
@@ -22,6 +26,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Locale;
 import java.util.concurrent.Executor;
 
 /** Small native bridge: local message alerts and fingerprint prompt. */
@@ -142,6 +149,71 @@ public class SisiNativePlugin extends Plugin {
             }
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void shareMessage(PluginCall call) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        String data = call.getString("data");
+        try {
+            if (data == null) {
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+            } else {
+                Uri uri = writeShareFile(data, send);
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(ClipData.newRawUri("sisi", uri));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        } catch (Exception ex) {
+            call.reject("Unable to prepare the shared file");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(Intent.createChooser(send, null));
+                call.resolve();
+            } catch (Exception ex) {
+                call.reject("Unable to open the Android share chooser");
+            }
+        });
+    }
+
+    private Uri writeShareFile(String data, Intent send) throws Exception {
+        int comma = data.indexOf(',');
+        if (comma < 0 || !data.startsWith("data:") || data.length() > 4194600) {
+            throw new IllegalArgumentException("Invalid attachment");
+        }
+        String header = data.substring(5, comma);
+        String mime = header.split(";", 2)[0].toLowerCase(Locale.ROOT);
+        if (!header.endsWith(";base64") || (!mime.equals("image/jpeg") && !mime.matches("audio/[a-z0-9.+-]+"))) {
+            throw new IllegalArgumentException("Unsupported attachment");
+        }
+        byte[] bytes = Base64.decode(data.substring(comma + 1), Base64.DEFAULT);
+        if (bytes.length == 0 || bytes.length > 3 * 1024 * 1024) {
+            throw new IllegalArgumentException("Attachment size");
+        }
+        File folder = new File(getContext().getCacheDir(), "shared-messages");
+        if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory()) {
+            throw new IllegalStateException("Share cache unavailable");
+        }
+        File[] copies = folder.listFiles();
+        if (copies != null) {
+            long cutoff = System.currentTimeMillis() - 24 * 3600 * 1000L;
+            for (File copy : copies) {
+                if (copy.lastModified() < cutoff) copy.delete();
+            }
+        }
+        String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+        if ("audio/webm".equals(mime)) extension = "webm";
+        else if ("audio/mp4".equals(mime)) extension = "m4a";
+        else if ("image/jpeg".equals(mime)) extension = "jpg";
+        File file = File.createTempFile("sisi-", extension == null ? ".audio" : "." + extension, folder);
+        try (FileOutputStream stream = new FileOutputStream(file)) {
+            stream.write(bytes);
+        }
+        send.setType(mime);
+        return FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
     }
 
     @PluginMethod
