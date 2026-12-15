@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.13", API = "";
+  var VERSION = "0.5.14", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -483,7 +483,10 @@
   function headChat() {
     var c = S.contacts[S.peer]; if (!c) return;
     $("c-name").textContent = dname(c); $("c-sub").textContent = c.group ? T("groupLabel") : c.email;
-    ["b-photo", "b-voice", "b-ttl"].forEach(function (button) { $(button).hidden = !!c.group; }); $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
+    $("b-ttl").hidden = !!c.group;
+    $("b-photo").hidden = $("b-voice").hidden = !!c.group && !groupMediaAvailable;
+    $("b-photo").disabled = sendingPhoto || !(c.group ? groupMediaAvailable : photosAvailable);
+    labelVoiceButton(); $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
   }
   function openChat(id) {
     if (S.peer !== id) { stopRecording(true); $("msgs").dataset.init = ""; }
@@ -564,7 +567,7 @@
     });
   }
   function pickForwardContact(m) {
-    var contacts = Object.values(S.contacts).filter(function (c) { return !c.group || !(m.photo || m.audio); }).sort(function (a, b) { return dname(a).localeCompare(dname(b), getLang()); });
+    var contacts = Object.values(S.contacts).filter(function (c) { return !c.group || groupMediaAvailable || !(m.photo || m.audio); }).sort(function (a, b) { return dname(a).localeCompare(dname(b), getLang()); });
     sheet(contacts.length ? T("forwardTo") : T("forwardNoContacts"), contacts.map(function (contact) {
       return [dname(contact), function () { forwardMessage(m, contact); }, false, "person"];
     }), true);
@@ -577,11 +580,11 @@
       var seconds = m.exp ? Math.floor((m.exp - Date.now()) / 1000) : 0;
       if (m.exp && seconds < 1) throw new Error("message expired");
       if (m.photo) {
-        if (!photosAvailable || sendingPhoto) throw new Error("photo unavailable");
+        if (!(contact.group ? groupMediaAvailable : photosAvailable) || sendingPhoto) throw new Error("photo unavailable");
         return sendPhotoData(Promise.resolve(data), contact, seconds);
       }
       if (m.audio) {
-        if (!audioAvailable || sendingAudio) throw new Error("audio unavailable");
+        if (!(contact.group ? groupMediaAvailable : audioAvailable) || sendingAudio) throw new Error("audio unavailable");
         var split = data.indexOf(",");
         return sendAudio(new Blob([unb64(data.slice(split + 1))], {
           type: data.slice(5, split - 7)
@@ -758,8 +761,8 @@
   function sendSelectedPhoto() {
     var file = this.files[0], contact = S.contacts[S.peer];
     this.value = "";
-    if (!file || !contact || sendingPhoto || !photosAvailable) return;
-    if (!contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
+    if (!file || !contact || sendingPhoto || !(contact.group ? groupMediaAvailable : photosAvailable)) return;
+    if (!contact.group && !contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
     sendPhotoData(img(file, 640, .72, false).then(function (data) {
       return data.length <= 69000 ? data : img(file, 400, .58, false);
     }), contact, TTL[S.ttl]);
@@ -771,12 +774,17 @@
     $("e-chat").textContent = "";
     var id = crypto.randomUUID();
     var key = photoKey(email, id);
-    return prepared.then(function (data) {
+    var validated = prepared.then(function (data) {
       if (!data.startsWith("data:image/jpeg;base64,") || data.length > 69000 || S.email !== email || !S.id) {
         throw new Error("invalid photo");
       }
-      return kv(key, data).then(function () { return enc(contact.publicKey, data); });
-    }).then(function (ciphertext) {
+      return data;
+    });
+    var sent = contact.group
+      ? validated.then(function (data) { return sendGroupMedia(contact.id, "photo", data); })
+      : validated.then(function (data) {
+        return kv(key, data).then(function () { return enc(contact.publicKey, data); });
+      }).then(function (ciphertext) {
       if (S.email !== email || !S.id) return;
       var body = { kind: "photo", id: id, to: contact.id, ciphertext: ciphertext, ttlSeconds: ttl };
       return api("POST", "/api/messages", body).then(function (r) {
@@ -792,11 +800,12 @@
         }
         save(); render(); setTimeout(sync, 700); return true;
       });
-    }).catch(function () {
-      if (S.email === email) actionFailed();
+    });
+    return sent.catch(function () {
+      if (S.email === email && (!contact.group || !$("e-chat").textContent)) actionFailed();
     }).then(function (sent) {
       sendingPhoto = false;
-      $("b-photo").disabled = !photosAvailable;
+      $("b-photo").disabled = !(groups[S.peer] ? groupMediaAvailable : photosAvailable);
       return sent;
     });
   }
@@ -832,7 +841,7 @@
     button.classList.toggle("recording", !!recording);
     button.classList.toggle("sending", sendingAudio);
     $("voice-status").textContent = sendingAudio ? T("sendingVoice") : recording ? T("recordingVoice") : "";
-    button.disabled = !audioAvailable || sendingAudio || requestingMic;
+    button.disabled = !(groups[S.peer] ? groupMediaAvailable : audioAvailable) || sendingAudio || requestingMic;
   }
   function stopRecording(discard) {
     if (!recording) return;
@@ -900,18 +909,23 @@
   function sendAudio(file, contact) {
     contact = contact || S.contacts[S.peer];
     var email = S.email;
-    if (!file || !contact || !audioAvailable || sendingAudio) return;
+    if (!file || !contact || !(contact.group ? groupMediaAvailable : audioAvailable) || sendingAudio) return;
     if (!file.size || file.size > maxAudioBytes) { $("e-chat").textContent = T("audioLimit"); return; }
-    if (!contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
+    if (!contact.group && !contact.publicKey) { $("e-chat").textContent = T("noKey"); return; }
     file = normalizeAudioFile(file);
     if (!/^audio\//i.test(file.type)) { $("e-chat").textContent = T("audioInvalid"); return; }
     sendingAudio = true; labelVoiceButton(); $("e-chat").textContent = "";
     var id = crypto.randomUUID(), key = audioKey(email, id);
-    return audioData(file).then(function (data) {
+    var validated = audioData(file).then(function (data) {
       if (!validAudio(data)) throw new Error("invalid audio");
       if (S.email !== email || !S.id) return;
-      return kv(key, data).then(function () { return enc(contact.publicKey, data); });
-    }).then(function (ciphertext) {
+      return data;
+    });
+    var sent = contact.group
+      ? validated.then(function (data) { if (data) return sendGroupMedia(contact.id, "audio", data); })
+      : validated.then(function (data) {
+        if (data) return kv(key, data).then(function () { return enc(contact.publicKey, data); });
+      }).then(function (ciphertext) {
       if (!ciphertext || S.email !== email || !S.id) return;
       var body = { id: id, to: contact.id, ciphertext: ciphertext };
       return api("POST", "/api/messages/audio", body).then(function (r) {
@@ -925,8 +939,9 @@
         if (!S.msgs[id]) S.msgs[id] = { id: id, peer: contact.id, out: true, audio: true, ts: r.createdAt };
         save(); render(); setTimeout(sync, 700); return true;
       });
-    }).catch(function () {
-      if (S.email === email) actionFailed();
+    });
+    return sent.catch(function () {
+      if (S.email === email && (!contact.group || !$("e-chat").textContent)) actionFailed();
     }).then(function (sent) { sendingAudio = false; labelVoiceButton(); return sent; });
   }
   $("b-voice").addEventListener("click", function () {
@@ -968,7 +983,7 @@
   var readPending = false;
   function markRead() {
     if (readPending || !S.peer || S.cur !== "chat" || document.hidden || $("lock").classList.contains("active")) return;
-    var ids = msgsOf(S.peer).filter(function (m) { return isUnread(m) && (!(m.photo || m.audio) || m.del || m.audio && m.ts < Date.now() - 30 * 86400000); }).slice(0, 100).map(function (m) { return m.id; });
+    var ids = msgsOf(S.peer).filter(function (m) { return isUnread(m) && (m.group ? !m.pendingMedia : !(m.photo || m.audio) || m.del || m.audio && m.ts < Date.now() - 30 * 86400000); }).slice(0, 100).map(function (m) { return m.id; });
     if (!ids.length) return;
     var account = S.id;
     readPending = true;
@@ -991,7 +1006,7 @@
       if (!r.ok || S.id !== account) return;
       photosAvailable = r.photos === true;
       audioAvailable = r.audio === true; labelVoiceButton();
-      $("b-photo").disabled = sendingPhoto || !photosAvailable;
+      $("b-photo").disabled = sendingPhoto || !(groups[S.peer] ? groupMediaAvailable : photosAvailable);
       var changed = false, newIncoming = [], retryMedia = false;
       var audioQueue = Promise.resolve();
       var jobs = r.messages.map(function (m) {
@@ -1085,13 +1100,15 @@
       return (hasBackup ? new Promise(function (res) { recUI("restore", res); }) : Promise.resolve(null)).then(function (k2) { return k2 || newKeys(); });
     });
   }
-  var groups = {}, groupCursor = 0, groupListAt = 0, groupSyncing = false;
+  var groups = {}, groupCursor = 0, groupListAt = 0, groupSyncing = false, groupMediaAvailable = false;
   function groupPath(action, id) { return "/api/groups" + (action ? "/" + action : "") + (id ? "?id=" + encodeURIComponent(id) : ""); }
   function loadGroups() {
     groupListAt = Date.now();
     var account = S.id;
     return api("GET", groupPath()).then(function (r) {
       if (!r.ok || S.id !== account) return;
+      var changedMedia = groupMediaAvailable !== (r.media === true);
+      groupMediaAvailable = r.media === true;
       var next = {};
       r.groups.forEach(function (group) {
         group.group = true;
@@ -1101,7 +1118,7 @@
       Object.keys(S.contacts).forEach(function (id) { if (S.contacts[id].group) delete S.contacts[id]; });
       groups = next;
       Object.assign(S.contacts, groups);
-      if (changed) {
+      if (changed || changedMedia) {
         if (S.cur === "chat" && S.peer && !S.contacts[S.peer]) leaveChat();
         else { render(); if (groups[S.peer]) headChat(); }
       }
@@ -1116,44 +1133,117 @@
       return api("GET", groupPath("sync") + "?since=" + groupCursor);
     }).then(function (r) {
       if (!r || !r.ok || S.id !== account || !r.messages.length) return;
-      return Promise.all(r.messages.map(function (row) {
-        var key = "gm-" + row.id;
-        if (S.msgs[key]) { if (row.read_at) S.msgs[key].read = row.read_at; return; }
-        return dec(row.sender_key, row.ciphertext).then(function (text) {
+      var retryMedia = false, chain = Promise.resolve();
+      r.messages.forEach(function (row) {
+        chain = chain.then(function () {
           if (S.id !== account) return;
-          S.msgs[key] = { id: key, group: true, peer: row.group_id, out: row.sender_id === account, senderId: row.sender_id,
-            sender: row.sender || T("groupLabel"), text: text === null ? T("unreadable") : text, ts: row.created_at, read: row.read_at };
+          var key = "gm-" + row.id, old = S.msgs[key];
+          if (old && !old.pendingMedia) { if (row.read_at) old.read = row.read_at; return; }
+          var media = row.kind === "photo" || row.kind === "audio";
+          var content = media ? receiveGroupMedia(row, key, account) : dec(row.sender_key, row.ciphertext);
+          return content.catch(function () {
+            if (media) retryMedia = true;
+            return null;
+          }).then(function (text) {
+            if (S.id !== account) return;
+            S.msgs[key] = { id:key, group:true, peer:row.group_id, out:row.sender_id===account, senderId:row.sender_id,
+              sender:row.sender || T("groupLabel"), photo:row.kind==="photo", audio:row.kind==="audio",
+              pendingMedia:media && text===null, text:media ? "" : text===null ? T("unreadable") : text,
+              ts:row.created_at, read:row.read_at || (old && old.read) };
+          });
         });
-      })).then(function () {
+      });
+      return chain.then(function () {
         if (S.id !== account) return;
         save(); render(); markRead();
+        if (retryMedia) return;
         groupCursor = r.messages[r.messages.length - 1].seq;
         ls("gs:" + S.email, groupCursor);
         if (r.messages.length === 100) setTimeout(syncGroups, 50);
       });
     }).then(function () { groupSyncing = false; }, function () { groupSyncing = false; });
   }
-  function sendGroupText(id, text) {
-    var account = S.id;
+  function groupEnvelopes(id, plaintext, account) {
     return api("GET", groupPath("info", id)).then(function (r) {
       if (!r.ok || S.id !== account) throw new Error("group_changed");
       if (r.members.some(function (member) { return !member.public_key; })) throw new Error("group_keys");
       return Promise.all(r.members.map(function (member) {
-        return enc(member.public_key, text).then(function (ciphertext) { return [member.id, ciphertext]; });
-      }));
-    }).then(function (entries) {
+        return enc(member.public_key, plaintext).then(function (ciphertext) { return [member.id, ciphertext]; });
+      })).then(Object.fromEntries);
+    });
+  }
+  function sendGroupText(id, text) {
+    return postGroupMessage(id, text, "", null);
+  }
+  function sendGroupMedia(id, kind, data) {
+    return postGroupMessage(id, "", kind, data);
+  }
+  function groupMediaCrypt(raw, id, kind, input, decrypt) {
+    return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [decrypt ? "decrypt" : "encrypt"]).then(function (key) {
+      var split = decrypt ? input.split(".") : null;
+      var iv = decrypt ? unb64(split[0]) : crypto.getRandomValues(new Uint8Array(12));
+      var params = {name:"AES-GCM",iv:iv,additionalData:new TextEncoder().encode(id + ":" + kind)};
+      if (decrypt) return crypto.subtle.decrypt(params,key,unb64(split[1])).then(function (plain) { return new TextDecoder().decode(plain); });
+      return crypto.subtle.encrypt(params,key,new TextEncoder().encode(input)).then(function (cipher) {
+        return b64(iv) + "." + b64(cipher);
+      });
+    });
+  }
+  function postGroupMessage(id, text, kind, data) {
+    var account = S.id, email = S.email, mediaId = kind ? crypto.randomUUID() : null;
+    var key = kind ? (kind === "photo" ? photoKey : audioKey)(email,"gm-" + mediaId) : null;
+    var raw = kind ? crypto.getRandomValues(new Uint8Array(32)) : null;
+    var envelope = kind ? b64(raw) : text;
+    return groupEnvelopes(id,envelope,account).then(function (envelopes) {
       if (S.id !== account) throw new Error("group_changed");
-      return api("POST", groupPath("send", id), { envelopes: Object.fromEntries(entries) });
+      if (!kind) return {envelopes:envelopes};
+      return kv(key,data).then(function () { return groupMediaCrypt(raw,mediaId,kind,data,false); }).then(function (ciphertext) {
+        return {envelopes:envelopes,kind:kind,id:mediaId,media:ciphertext};
+      });
+    }).then(function (body) {
+      if (S.id !== account) throw new Error("group_changed");
+      var path = groupPath("send",id);
+      return api("POST",path,body).then(function (r) {
+        return kind && r.error==="network" && S.id===account ? api("POST",path,body) : r;
+      });
     }).then(function (r) {
-      if (!r.ok) throw new Error(r.error);
+      if (!r.ok) {
+        if (key && r.error!=="network") kv(key,null).catch(noop);
+        throw new Error(r.error);
+      }
       if (S.id !== account) return false;
       $("e-chat").textContent = "";
-      S.msgs["gm-" + r.id] = { id: "gm-" + r.id, group: true, peer: id, out: true, text: text, ts: r.createdAt };
+      var local = "gm-" + r.id;
+      if (!S.msgs[local]) S.msgs[local] = {id:local,group:true,peer:id,out:true,text:text,
+        photo:kind==="photo",audio:kind==="audio",ts:r.createdAt};
       save(); render(); syncGroups();
       return true;
     }).catch(function (err) {
-      $("e-chat").textContent = groupErrorText(err.message);
+      if (S.id===account) $("e-chat").textContent = groupErrorText(err.message);
       throw err;
+    });
+  }
+  function receiveGroupMedia(row, local, account) {
+    var photo = row.kind === "photo";
+    var key = (photo ? photoKey : audioKey)(S.email,local);
+    return kv(key).then(function (stored) {
+      if (stored) return true;
+      if (row.media_expires_at <= Date.now()) return false;
+      return dec(row.sender_key,row.ciphertext).then(function (secret) {
+        if (!secret || S.id!==account) return false;
+        return api("GET",groupPath("media",row.group_id) + "&message=" + encodeURIComponent(row.id)).then(function (r) {
+          if (r.error==="media_unavailable" || r.error==="not_found") return false;
+          if (!r.ok) throw new Error("media download failed");
+          return groupMediaCrypt(unb64(secret),row.id,row.kind,r.ciphertext,true).then(function (data) {
+            var valid = photo ? data.length<=69000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(data) : validAudio(data);
+            if (!valid || S.id!==account) return false;
+            return kv(key,data).then(function () { return true; });
+          }, function () { return false; });
+        });
+      });
+    }).then(function (stored) {
+      if (!stored || !photo || row.sender_id===account || S.id!==account || row.media_expires_at<=Date.now()) return "";
+      return groupCommand("media-saved",row.group_id,{message:row.id}).then(function () { return ""; });
     });
   }
   function groupErrorText(code) {
@@ -1346,10 +1436,16 @@
       var label = member.email + (member.admin ? " · " + T("groupAdmin") : "");
       return [label, function () {
         if (!group.admin) { showGroupMembers(group, members); return; }
-        sheet(label, [[T(member.admin ? "removeAdmin" : "makeAdmin"), function () {
+        var actions = [[T(member.admin ? "removeAdmin" : "makeAdmin"), function () {
           groupCommand("role", group.id, {user:member.id,admin:!member.admin})
             .then(function () { showGroupProfile(group.id); }).catch(function (err) { alert(groupErrorText(err.message)); });
-        }]], true);
+        }]];
+        if (groupMediaAvailable && member.id !== S.id) actions.push([T("removeGroupMember"), function () {
+          if (!confirm(T("confirmRemoveGroupMember").replace("{name}", member.email))) return;
+          groupCommand("remove",group.id,{user:member.id}).then(function () { showGroupProfile(group.id); })
+            .catch(function (err) { alert(groupErrorText(err.message)); });
+        }, true, "trash"]);
+        sheet(label, actions, true);
       }, false, "person"];
     }), true);
   }
@@ -1383,7 +1479,7 @@
   }
   window.sisiStart = function (email) {
     S.email = email; S.token = localStorage.getItem("sisi_token") || "";
-    groups = {}; groupCursor = ls("gs:" + email) || 0; groupListAt = 0;
+    groups = {}; groupMediaAvailable = false; groupCursor = ls("gs:" + email) || 0; groupListAt = 0;
     S.msgs = ls("m:" + email) || {}; S.since = ls("s:" + email) || 0; S.names = ls("n:" + email) || {}; S.contacts = ls("c:" + email) || {};
     API = window.SISI_API; refreshText();
     if (lock()) lockUI("unlock", boot); else boot();

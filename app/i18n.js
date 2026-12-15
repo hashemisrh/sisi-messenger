@@ -68,6 +68,8 @@
     group_changed: ["اعضای گروه تغییر کردند. دوباره ارسال کنید.", "Group membership changed. Try sending again."],
     group_keys: ["یکی از اعضا هنوز کلید رمزنگاری ندارد.", "A member has not set up their encryption key yet."],
     invalid_group: ["نام، توضیحات یا تصویر گروه معتبر نیست.", "Invalid group name, description, or image."],
+    removeGroupMember: ["حذف عضو از گروه", "Remove from group"],
+    confirmRemoveGroupMember: ["{name} از گروه حذف شود؟", "Remove {name} from the group?"],
     photoMessage: ["عکس", "Photo"],
     otpSuccess: ["?? ????? ??.", "Code verified."],
     e_wrong_code: ["کد درست نیست. دوباره بنویس.", "Wrong code. Try again."],
