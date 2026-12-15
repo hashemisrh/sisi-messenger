@@ -29,6 +29,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 
 /** Small native bridge: local message alerts and fingerprint prompt. */
@@ -162,7 +163,7 @@ public class SisiNativePlugin extends Plugin {
                 send.setType("text/plain");
                 send.putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
             } else {
-                Uri uri = writeShareFile(data, send);
+                Uri uri = writeShareFile(data, call.getString("name"), send);
                 send.putExtra(Intent.EXTRA_STREAM, uri);
                 send.setClipData(ClipData.newRawUri("sisi", uri));
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -181,18 +182,20 @@ public class SisiNativePlugin extends Plugin {
         });
     }
 
-    private Uri writeShareFile(String data, Intent send) throws Exception {
+    private Uri writeShareFile(String data, String name, Intent send) throws Exception {
+        boolean attachment = name != null;
         int comma = data.indexOf(',');
-        if (comma < 0 || !data.startsWith("data:") || data.length() > 4194600) {
+        if (comma < 0 || !data.startsWith("data:") || data.length() > (attachment ? 13982000 : 4194600)) {
             throw new IllegalArgumentException("Invalid attachment");
         }
         String header = data.substring(5, comma);
         String mime = header.split(";", 2)[0].toLowerCase(Locale.ROOT);
-        if (!header.endsWith(";base64") || (!mime.equals("image/jpeg") && !mime.matches("audio/[a-z0-9.+-]+"))) {
+        if (!header.endsWith(";base64") || (!mime.equals("image/jpeg") && !mime.matches("audio/[a-z0-9.+-]+")
+                && !(attachment && mime.equals("application/octet-stream")))) {
             throw new IllegalArgumentException("Unsupported attachment");
         }
         byte[] bytes = Base64.decode(data.substring(comma + 1), Base64.DEFAULT);
-        if (bytes.length == 0 || bytes.length > 3 * 1024 * 1024) {
+        if (bytes.length == 0 || bytes.length > (attachment ? 10 : 3) * 1024 * 1024) {
             throw new IllegalArgumentException("Attachment size");
         }
         File folder = new File(getContext().getCacheDir(), "shared-messages");
@@ -203,14 +206,34 @@ public class SisiNativePlugin extends Plugin {
         if (copies != null) {
             long cutoff = System.currentTimeMillis() - 24 * 3600 * 1000L;
             for (File copy : copies) {
-                if (copy.lastModified() < cutoff) copy.delete();
+                if (copy.lastModified() >= cutoff) continue;
+                File[] children = copy.listFiles();
+                if (children != null) for (File child : children) child.delete();
+                copy.delete();
             }
         }
-        String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
-        if ("audio/webm".equals(mime)) extension = "webm";
-        else if ("audio/mp4".equals(mime)) extension = "m4a";
-        else if ("image/jpeg".equals(mime)) extension = "jpg";
-        File file = File.createTempFile("sisi-", extension == null ? ".audio" : "." + extension, folder);
+
+        File file;
+        if (attachment) {
+            String safeName = name.replace('/', '_').replace((char) 92, '_').replaceAll("[\\p{Cntrl}]", "_").trim();
+            if (safeName.isEmpty() || safeName.equals(".") || safeName.equals("..")) safeName = "sisi-file";
+            int dot = safeName.lastIndexOf('.');
+            String suffix = dot > 0 && safeName.length() - dot <= 12 ? safeName.substring(dot) : "";
+            String stem = suffix.isEmpty() ? safeName : safeName.substring(0, dot);
+            if (stem.codePointCount(0, stem.length()) > 52) stem = stem.substring(0, stem.offsetByCodePoints(0, 52));
+            File slot = new File(folder, UUID.randomUUID().toString());
+            if (!slot.mkdir()) throw new IllegalStateException("Share cache unavailable");
+            file = new File(slot, stem + suffix);
+            String known = MimeTypeMap.getSingleton().getMimeTypeFromExtension(suffix.isEmpty()
+                    ? "" : suffix.substring(1).toLowerCase(Locale.ROOT));
+            if (known != null) mime = known;
+        } else {
+            String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime);
+            if ("audio/webm".equals(mime)) extension = "webm";
+            else if ("audio/mp4".equals(mime)) extension = "m4a";
+            else if ("image/jpeg".equals(mime)) extension = "jpg";
+            file = File.createTempFile("sisi-", extension == null ? ".audio" : "." + extension, folder);
+        }
         try (FileOutputStream stream = new FileOutputStream(file)) {
             stream.write(bytes);
         }

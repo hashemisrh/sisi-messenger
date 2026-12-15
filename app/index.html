@@ -254,6 +254,9 @@
   .group-picker-empty { padding: 8px 2px; }
   #group-picker-status { margin: 8px 0 0; }
   #group-picker-status:empty { display: none; }
+  .message-file { border: 1px solid currentColor; border-radius: 9px; background: transparent; color: inherit; font: inherit; text-align: start; padding: 6px 9px; overflow-wrap: anywhere; cursor: pointer; }
+  #f-send:has(#b-file:not([hidden])) { gap: 5px; }
+  #f-send #b-file { width: 34px; }
   .sendbtn { width: 46px; height: 46px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: linear-gradient(135deg, var(--violet), var(--teal)); }
   .sendbtn svg { width: 22px; height: 22px; fill: #fff; }
   html[dir="rtl"] .sendbtn svg { transform: scaleX(-1); }
@@ -348,6 +351,8 @@
     <input type="file" id="f-photo" accept="image/*" hidden>
     <input type="file" id="f-camera" accept="image/*" capture="environment" hidden>
     <input type="file" id="f-audio" accept="audio/*" hidden>
+    <input type="file" id="f-file" hidden>
+    <button class="link photo-btn" id="b-file" type="button" aria-label="File" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg></button>
     <button class="link photo-btn" id="b-photo" type="button" aria-label="Photo" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.4"/><path d="m3.5 17 4-4 3 3 4-5 6 6"/></svg></button>
     <button class="link photo-btn" id="b-voice" type="button" aria-label="Audio" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5v.5a6.5 6.5 0 0 0 13 0v-.5M12 18.5V22m-3 0h6"/></svg><span class="stop-mic" aria-hidden="true"></span></button>
     <textarea class="field" id="msg" rows="1" data-p="msgPh" maxlength="2000"></textarea>
