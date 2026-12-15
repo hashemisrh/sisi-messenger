@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.8", API = "";
+  var VERSION = "0.5.9", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -181,7 +181,7 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function out() { readyForNotification = false; pendingNotificationPeer = ""; stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function photoKey(email, id) { return "photo:" + email + ":" + id; }
   function audioKey(email, id) { return "audio:" + email + ":" + id; }
   function forgetMessage(id) {
@@ -304,7 +304,7 @@
   var deviceUnlockPending = false;
   function relock() {
     if (S.id && lock() && !$("lock").classList.contains("active")) {
-      lockUI("unlock", function () { go(S.cur); sync(); });
+      lockUI("unlock", function () { go(S.cur); openNotification(); sync(); });
     }
   }
   window.sisiDeviceUnlocked = function () {
@@ -316,7 +316,7 @@
     var lockOnReturn = IS_NATIVE ? deviceUnlockPending : S.hiddenAt && Date.now() - S.hiddenAt > 30000;
     deviceUnlockPending = false;
     if (lockOnReturn) relock();
-    else if (S.id) sync();
+    else if (S.id) { if (readyForNotification) requestAlerts(); openNotification(); sync(); }
   });
 
   // ---------- تنظیمات ----------
@@ -395,9 +395,33 @@
   function isUnread(m) { return !m.out && !m.read && (!m.exp || m.exp > Date.now()); }
   function updateMessageAlert(timestamps) {
     if (!Nat || U.notif === 0 || !S.id || document.hidden) return;
-    var unread = Object.values(S.msgs).filter(isUnread).length;
-    Nat.notifyMessages({ timestamps: timestamps || [], unread: unread, lang: getLang() }).catch(noop);
+    var unread = Object.values(S.msgs).filter(isUnread);
+    var newest = unread.reduce(function (latest, message) {
+      return !latest || message.ts > latest.ts ? message : latest;
+    }, null);
+    var contact = newest && S.contacts[newest.peer];
+    Nat.notifyMessages({ timestamps: timestamps || [], unread: unread.length, lang: getLang(),
+      peer: newest ? newest.peer : "", sender: contact ? dname(contact) : "" }).catch(noop);
   }
+  var readyForNotification = false, pendingNotificationPeer = "";
+  function openNotification() {
+    if (!Nat || !readyForNotification || document.hidden || $("lock").classList.contains("active")) return;
+    Nat.takeNotificationPeer().then(function (result) {
+      if (result.peer) pendingNotificationPeer = result.peer;
+      var peer = pendingNotificationPeer;
+      if (!peer || !S.id) return;
+      var account = S.id;
+      var contacts = S.contacts[peer] ? Promise.resolve() : loadContacts();
+      return contacts.then(function () {
+        if (S.id === account && S.contacts[peer] && !$("lock").classList.contains("active")) {
+          pendingNotificationPeer = "";
+          if (S.cur !== "chat" || S.peer !== peer) openChat(peer);
+          sync();
+        }
+      });
+    }).catch(noop);
+  }
+  window.sisiOpenNotification = openNotification;
   function render() {
     var now = Date.now();
     Object.keys(S.msgs).forEach(function (k) { if (S.msgs[k].exp && S.msgs[k].exp < now) forgetMessage(k); });
@@ -447,6 +471,7 @@
     $("c-name").textContent = dname(c); $("c-sub").textContent = c.email; $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
   }
   function openChat(id) {
+    if (S.peer !== id) { stopRecording(true); $("msgs").dataset.init = ""; }
     S.peer = id; $("e-chat").textContent = ""; headChat(); nav("chat"); renderChat();
     loadContacts().then(function () { if (S.peer === id) { headChat(); $("e-chat").textContent = S.contacts[id].publicKey ? "" : T("noKey"); } });
     markRead();
@@ -670,6 +695,8 @@
     button.setAttribute("aria-label", label);
     button.title = label;
     button.classList.toggle("recording", !!recording);
+    button.classList.toggle("sending", sendingAudio);
+    $("voice-status").textContent = sendingAudio ? T("sendingVoice") : recording ? T("recordingVoice") : "";
     button.disabled = !audioAvailable || sendingAudio || requestingMic;
   }
   function stopRecording(discard) {
@@ -872,6 +899,7 @@
         if (S.id !== account) return;
         if (!retryMedia) r.messages.forEach(function (m) { if (m.updatedAt > S.since) S.since = m.updatedAt; });
         if (changed) { save(); render(); } else ls("s:" + S.email, S.since);
+        if (pendingNotificationPeer && S.contacts[pendingNotificationPeer]) openNotification();
         updateMessageAlert(newIncoming);
         markRead();
         if (!retryMedia && r.messages.length >= 200) setTimeout(sync, 50);
@@ -928,8 +956,9 @@
       return message.out ? latest : Math.max(latest, message.ts);
     }, 0);
     Nat.requestAlerts().catch(noop);
-    Nat.start({ api: API, token: S.token, since: since, interval: 30, lang: getLang() }).catch(noop);
+    Nat.start({ api: API, token: S.token, since: since, interval: 20, lang: getLang(), names: S.names }).catch(noop);
   }
+  $("notif-battery").addEventListener("click", function () { if (Nat) Nat.openBatterySettings().catch(noop); });
   $("sel-notif").addEventListener("change", function () {
     U.notif = $("sel-notif").checked ? 1 : 0;
     saveUI();
@@ -944,7 +973,7 @@
       S.id = r.user.id; S.avatar = r.user.avatar || ""; S.hasBackup = !!r.user.hasBackup;
       return getKeys(S.hasBackup).then(function (kp) {
         S.kp = kp; return api("PUT", "/api/key", { publicKey: kp.pub });
-      }).then(loadContacts).then(function () { go("home"); drawBackupBar(); render(); requestAlerts(); sync(); loop(); });
+      }).then(loadContacts).then(function () { go("home"); readyForNotification = true; drawBackupBar(); render(); requestAlerts(); openNotification(); sync(); loop(); });
     });
   }
   window.sisiStart = function (email) {

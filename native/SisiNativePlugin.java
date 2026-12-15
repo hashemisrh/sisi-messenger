@@ -1,11 +1,14 @@
 package app.sisi.messenger;
 
 import android.app.NotificationManager;
+import android.app.Notification;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.net.Uri;
+import android.provider.Settings;
 
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -42,6 +45,8 @@ public class SisiNativePlugin extends Plugin {
         e.putInt("interval", call.getData().optInt("interval", 60));
         e.putString("lang", call.getString("lang", "fa"));
         e.putBoolean("enabled", true);
+        org.json.JSONObject names = call.getData().optJSONObject("names");
+        if (names != null) e.putString("names", names.toString());
         if (!call.getString("token", "").equals(p.getString("token", ""))) {
             e.putLong("since", since).remove("unread");
             getContext().getSystemService(NotificationManager.class).cancel(SisiNotifierService.MESSAGE_NOTIFICATION_ID);
@@ -61,7 +66,7 @@ public class SisiNativePlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        prefs().edit().putBoolean("enabled", false).remove("token").remove("since").remove("unread").apply();
+        prefs().edit().putBoolean("enabled", false).remove("token").remove("since").remove("unread").remove("names").apply();
         getContext().getSystemService(NotificationManager.class).cancel(SisiNotifierService.MESSAGE_NOTIFICATION_ID);
         getContext().stopService(new Intent(getContext(), SisiNotifierService.class));
         call.resolve();
@@ -79,6 +84,25 @@ public class SisiNativePlugin extends Plugin {
                 permissionRequested = true;
                 ActivityCompat.requestPermissions(getActivity(), new String[]{ALERT_PERMISSION}, 4711);
             }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void takeNotificationPeer(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            JSObject result = new JSObject();
+            result.put("peer", ((MainActivity) getActivity()).takeNotificationPeer());
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getContext().getPackageName(), null));
+            getActivity().startActivity(intent);
             call.resolve();
         });
     }
@@ -107,13 +131,14 @@ public class SisiNativePlugin extends Plugin {
                 boolean alert = count > 0;
                 for (android.service.notification.StatusBarNotification note : manager.getActiveNotifications()) {
                     if (note.getId() == SisiNotifierService.MESSAGE_NOTIFICATION_ID
-                            && (alert || note.getNotification().number != unread)) {
-                        SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), alert);
+                            && (alert || note.getNotification().number != unread
+                            || !call.getString("sender", "").contentEquals(note.getNotification().extras.getString(Notification.EXTRA_TITLE, "")))) {
+                        SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), alert, call.getString("peer", ""), call.getString("sender", ""));
                         call.resolve();
                         return;
                     }
                 }
-                if (alert) SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), true);
+                if (alert) SisiNotifierService.postMessages(getContext(), unread, call.getString("lang", "fa"), true, call.getString("peer", ""), call.getString("sender", ""));
             }
         }
         call.resolve();

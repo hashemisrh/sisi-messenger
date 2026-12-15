@@ -185,7 +185,20 @@
   .photo-btn svg { width: 24px; height: 24px; }
   .chat-audio { width: min(235px, 60vw); height: 42px; display: block; }
   .stop-mic { display: none; width: 14px; height: 14px; border-radius: 3px; background: currentColor; }
+  #b-voice { position: relative; }
   #b-voice.recording { color: var(--danger); }
+  #b-voice.sending { color: var(--violet); opacity: 1; }
+  #b-voice:is(.recording, .sending)::after {
+    content: ""; position: absolute; width: 30px; height: 30px;
+    border-radius: 50%; border: 2px solid currentColor; border-inline-end-color: transparent;
+    animation: voice-spin .85s linear infinite; pointer-events: none;
+  }
+  #b-voice.sending svg { opacity: 0; }
+  #voice-status:not(:empty) { padding: 4px 14px; color: var(--muted); font-size: 12px; }
+  @keyframes voice-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    #b-voice:is(.recording, .sending)::after { animation: none; }
+  }
   #b-voice.recording svg { display: none; }
   #b-voice.recording .stop-mic { display: block; }
   .photo-btn:disabled { opacity: .4; }
@@ -276,6 +289,7 @@
   <div class="netbar net" hidden></div>
   <div id="msgs"></div>
   <p class="error" id="e-chat" role="alert"></p>
+  <div id="voice-status" role="status"></div>
   <form id="f-send">
     <button class="link back" id="b-cback2" type="button" aria-label="back">‹</button>
     <input type="file" id="f-photo" accept="image/*" hidden>
@@ -327,6 +341,7 @@
 
     <div id="notif-box" hidden>
       <label class="chk"><input type="checkbox" id="sel-notif"> <span data-i="notifTitle"></span></label>
+      <button class="btn alt" type="button" id="notif-battery" data-i="notifBattery"></button>
       <p class="lead" data-i="notifHelp" style="margin:10px 0 0;font-size:12px"></p>
     </div>
 

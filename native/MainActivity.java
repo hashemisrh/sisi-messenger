@@ -15,6 +15,32 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     static volatile boolean visible;
+    static final String EXTRA_PEER = "sisi.notification.peer";
+    private String notificationPeer = "";
+
+    String takeNotificationPeer() {
+        String peer = notificationPeer;
+        notificationPeer = "";
+        return peer;
+    }
+
+    private void captureNotification(Intent intent) {
+        String peer = intent.getStringExtra(EXTRA_PEER);
+        if (peer != null) {
+            notificationPeer = peer;
+            intent.removeExtra(EXTRA_PEER);
+        }
+    }
+
+    @Override
+    public void onNewIntent(Intent intent) {
+        captureNotification(intent);
+        super.onNewIntent(intent);
+        if (getBridge() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                    "if(window.sisiOpenNotification)window.sisiOpenNotification()", null);
+        }
+    }
     private static int startedActivities;
     private final BroadcastReceiver deviceUnlock = new BroadcastReceiver() {
         @Override
@@ -46,6 +72,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        captureNotification(getIntent());
         registerPlugin(SisiNativePlugin.class);
         super.onCreate(savedInstanceState);
         ContextCompat.registerReceiver(this, deviceUnlock, new IntentFilter(Intent.ACTION_USER_PRESENT),

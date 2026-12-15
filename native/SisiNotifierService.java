@@ -10,6 +10,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
@@ -34,6 +38,20 @@ public class SisiNotifierService extends Service {
     private static final String CH_MSG = "sisi_messages";
     private volatile boolean running = false;
     private Thread worker;
+
+    private final Semaphore networkWake = new Semaphore(0);
+    private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network network) {
+            if (networkWake.availablePermits() == 0) networkWake.release();
+        }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networkCallback);
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -65,6 +83,7 @@ public class SisiNotifierService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
         if (worker != null) worker.interrupt();
         super.onDestroy();
     }
@@ -105,7 +124,7 @@ public class SisiNotifierService extends Service {
                 .build();
     }
 
-    static void postMessages(Context context, int n, String lang, boolean alert) {
+    static void postMessages(Context context, int n, String lang, boolean alert, String peer, String sender) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         NotificationManager nm = context.getSystemService(NotificationManager.class);
@@ -115,16 +134,22 @@ public class SisiNotifierService extends Service {
             nm.createNotificationChannel(channel);
         }
         String text = "fa".equals(lang) ? (n + " پیام خوانده‌نشده") : (n + (n == 1 ? " unread message" : " unread messages"));
+        Intent open = new Intent(context, MainActivity.class);
+        open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra(MainActivity.EXTRA_PEER, peer);
+        PendingIntent target = PendingIntent.getActivity(context, MESSAGE_NOTIFICATION_ID, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification note = new NotificationCompat.Builder(context, CH_MSG)
                 .setSmallIcon(smallIcon(context))
-                .setContentTitle("sisi")
+                .setContentTitle(sender.isEmpty() ? "sisi" : sender)
+                .setAutoCancel(true)
                 .setContentText(text)
                 .setNumber(n)
                 .setSilent(!alert)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setContentIntent(openApp(context))
+                .setContentIntent(target)
                 .build();
         nm.notify(MESSAGE_NOTIFICATION_ID, note);
     }
@@ -162,6 +187,7 @@ public class SisiNotifierService extends Service {
                 c.setRequestProperty("Authorization", "Bearer " + token);
                 int code = c.getResponseCode();
                 if (code == 401) {
+                    if (!token.equals(p.getString("token", ""))) continue;
                     p.edit().remove("token").putBoolean("enabled", false).apply();
                     stopSelf();
                     return;
@@ -172,9 +198,14 @@ public class SisiNotifierService extends Service {
                     long latest = j.optLong("latest", 0);
                     if (n > 0 && latest > p.getLong("since", 0) && running
                             && !MainActivity.visible && token.equals(p.getString("token", ""))) {
-                        int unread = p.getInt("unread", 0) + n;
+                        int unread = j.optInt("unread", p.getInt("unread", 0) + n);
                         p.edit().putLong("since", latest).putInt("unread", unread).apply();
-                        postMessages(this, unread, p.getString("lang", "fa"), true);
+                        String peer = j.optString("peer");
+                        String sender = j.optString("sender");
+                        try {
+                            sender = new JSONObject(p.getString("names", "{}")).optString(peer, sender);
+                        } catch (org.json.JSONException ignored) { }
+                        postMessages(this, unread, p.getString("lang", "fa"), true, peer, sender);
                     }
                     backoff = 0;
                 } else {
@@ -188,7 +219,7 @@ public class SisiNotifierService extends Service {
                 if (c != null) c.disconnect();
             }
             try {
-                Thread.sleep(interval * 1000L + backoff * 10000L);
+                networkWake.tryAcquire(interval + backoff * 5L, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 if (!running) return;
             }

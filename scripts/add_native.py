@@ -19,7 +19,7 @@ for f in os.listdir("native"):
 # --- manifest: permissions
 MAN = "android/app/src/main/AndroidManifest.xml"
 m = open(MAN, encoding="utf-8").read()
-perms = ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "POST_NOTIFICATIONS", "USE_BIOMETRIC", "USE_FINGERPRINT", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_REMOTE_MESSAGING"]
+perms = ["ACCESS_NETWORK_STATE", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "POST_NOTIFICATIONS", "USE_BIOMETRIC", "USE_FINGERPRINT", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_REMOTE_MESSAGING"]
 add = "".join('    <uses-permission android:name="android.permission.%s" />\n' % p for p in perms if "android.permission." + p not in m)
 if add:
     if "<application" not in m:
