@@ -75,6 +75,8 @@
     sendingFile: ["در حال ارسال فایل…", "Sending file…"],
     openFile: ["باز کردن یا اشتراک فایل", "Open or share file"],
     fileUnavailable: ["فایل در این دستگاه در دسترس نیست.", "The file is unavailable on this device."],
+    confirmDeleteGroupMessage: ["این پیام و پیوستش برای همه از گروه حذف شود؟", "Delete this message and its attachment for everyone?"],
+    groupDeleteForbidden: ["فقط ادمین گروه می‌تواند پیام را برای همه حذف کند.", "Only group admins can delete messages for everyone."],
     photoMessage: ["عکس", "Photo"],
     otpSuccess: ["?? ????? ??.", "Code verified."],
     e_wrong_code: ["کد درست نیست. دوباره بنویس.", "Wrong code. Try again."],

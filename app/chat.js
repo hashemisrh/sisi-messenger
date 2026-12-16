@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.15", API = "";
+  var VERSION = "0.5.16", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -196,7 +196,11 @@
   }
   function save() { ls("m:" + S.email, S.msgs); ls("s:" + S.email, S.since); }
   function dname(c) { return c.group ? c.title : S.names[c.id] || c.email; }
-  function zoomAvatar(src) { $("zoom-img").src = src; $("zoom").hidden = false; }
+  function zoomAvatar(src, messageId) {
+    $("zoom-img").src = src;
+    $("zoom").dataset.messageId = messageId || "";
+    $("zoom").hidden = false;
+  }
   $("zoom").addEventListener("click", function () { $("zoom").hidden = true; });
   function avEl(c, big) {
     var a = el("div", "av" + (big ? " big" : ""));
@@ -561,7 +565,13 @@
     if (!m.photo && !m.audio && !m.file) actions.unshift([T("copy"), function () {
       if (navigator.clipboard) navigator.clipboard.writeText(m.text).catch(actionFailed);
     }, false, "copy"]);
-    sheet(T("messageActions"), m.group ? actions.filter(function (action) { return !action[2]; }) : actions, true);
+    if (m.group) {
+      actions = actions.filter(function (action) { return !action[2]; });
+      if (groupModeration && groups[m.peer] && groups[m.peer].admin) {
+        actions.push([T("delAll"), function () { deleteGroupMessage(m); }, true, "everyone"]);
+      }
+    }
+    sheet(T("messageActions"), actions, true);
   }
   function actionFailed() { $("e-chat").textContent = T("sendFail"); }
   function messageMedia(m) {
@@ -704,7 +714,7 @@
           if (!t.isConnected || !data) return;
           var image = el("img", "chat-photo");
           image.src = data; image.alt = T("photoMessage");
-          image.addEventListener("click", function () { zoomAvatar(data); });
+          image.addEventListener("click", function () { zoomAvatar(data, m.id); });
           t.replaceChildren(image);
           if (near) box.scrollTop = box.scrollHeight;
         }).catch(noop);
@@ -1233,6 +1243,47 @@
     });
   }
   var groups = {}, groupCursor = 0, groupListAt = 0, groupSyncing = false, groupMediaAvailable = false, groupFilesAvailable = false;
+  var groupModeration = false, groupDeletedCursor = 0, confirmedGroupDeletes = new Set();
+
+  function deleteGroupMessage(message) {
+    if (!confirm(T("confirmDeleteGroupMessage"))) return;
+    var account = S.id, email = S.email;
+    groupCommand("delete-message",message.peer,{message:message.id.slice(3)}).then(function () {
+      if (S.id !== account) return;
+      confirmedGroupDeletes.add(message.id);
+      removeGroupMessages([message.id]);
+      save(); render();
+      return clearGroupMedia(email,[message.id]).catch(noop).then(syncGroups);
+    }).catch(function (err) {
+      if (S.id === account) $("e-chat").textContent = err.message === "forbidden" ? T("groupDeleteForbidden") : groupErrorText(err.message);
+    });
+  }
+  function removeGroupMessages(ids) {
+    var zoom = $("zoom");
+    ids.forEach(function (id) {
+      delete S.msgs[id];
+      if (zoom.dataset.messageId === id) {
+        zoom.hidden = true;
+        zoom.dataset.messageId = "";
+        $("zoom-img").removeAttribute("src");
+      }
+    });
+  }
+  function clearGroupMedia(email, ids) {
+    if (!ids.length) return Promise.resolve();
+    return idb().then(function (db) {
+      return new Promise(function (resolve,reject) {
+        var transaction = db.transaction("k","readwrite"), media = transaction.objectStore("k");
+        ids.forEach(function (id) {
+          media.delete(photoKey(email,id));
+          media.delete(audioKey(email,id));
+          media.delete(fileKey(email,id));
+        });
+        transaction.oncomplete = function () { db.close(); resolve(); };
+        transaction.onabort = function () { db.close(); reject(transaction.error); };
+      });
+    });
+  }
   function groupPath(action, id) { return "/api/groups" + (action ? "/" + action : "") + (id ? "?id=" + encodeURIComponent(id) : ""); }
   function loadGroups() {
     groupListAt = Date.now();
@@ -1241,6 +1292,7 @@
       if (!r.ok || S.id !== account) return;
       var changedMedia = groupMediaAvailable !== (r.media === true) || groupFilesAvailable !== (r.files === true);
       groupFilesAvailable = r.files === true;
+      groupModeration = r.moderation === true;
       groupMediaAvailable = r.media === true;
       var next = {};
       r.groups.forEach(function (group) {
@@ -1263,14 +1315,20 @@
     var account = S.id;
     (Date.now() - groupListAt > 15000 ? loadGroups() : Promise.resolve()).then(function () {
       if (S.id !== account || !Object.keys(groups).length) return;
-      return api("GET", groupPath("sync") + "?since=" + groupCursor);
+      return api("GET", groupPath("sync") + "?since=" + groupCursor + "&deletedSince=" + groupDeletedCursor);
     }).then(function (r) {
-      if (!r || !r.ok || S.id !== account || !r.messages.length) return;
+      if (!r || !r.ok || S.id !== account) return;
+      var deleted = r.deleted || [];
+      if (!r.messages.length && !deleted.length) return;
+      var removedIds = deleted.map(function (row) { return "gm-" + row.message_id; });
+      var removed = new Set(removedIds), email = S.email;
+      removeGroupMessages(removedIds);
       var retryMedia = false, chain = Promise.resolve();
       r.messages.forEach(function (row) {
         chain = chain.then(function () {
           if (S.id !== account) return;
           var key = "gm-" + row.id, old = S.msgs[key];
+          if (removed.has(key) || confirmedGroupDeletes.has(key)) return;
           if (old && !old.pendingMedia) { if (row.read_at) old.read = row.read_at; return; }
           var media = row.kind === "photo" || row.kind === "audio" || row.kind === "file";
           var content = media ? receiveGroupMedia(row, key, account) : dec(row.sender_key, row.ciphertext);
@@ -1278,7 +1336,7 @@
             if (media) retryMedia = true;
             return null;
           }).then(function (text) {
-            if (S.id !== account) return;
+            if (S.id !== account || confirmedGroupDeletes.has(key)) return;
             S.msgs[key] = { id:key, group:true, peer:row.group_id, out:row.sender_id===account, senderId:row.sender_id,
               sender:row.sender || T("groupLabel"), photo:row.kind==="photo", audio:row.kind==="audio", file:row.kind==="file", fileName:row.kind==="file" ? text : null,
               pendingMedia:media && text===null, text:media ? "" : text===null ? T("unreadable") : text,
@@ -1289,10 +1347,19 @@
       return chain.then(function () {
         if (S.id !== account) return;
         save(); render(); markRead();
-        if (retryMedia) return;
-        groupCursor = r.messages[r.messages.length - 1].seq;
-        ls("gs:" + S.email, groupCursor);
-        if (r.messages.length === 100) setTimeout(syncGroups, 50);
+        if (!retryMedia && r.messages.length) {
+          groupCursor = r.messages[r.messages.length - 1].seq;
+          ls("gs:" + email, groupCursor);
+        }
+        return clearGroupMedia(email,removedIds).then(function () {
+          if (S.id !== account) return;
+          if (deleted.length) {
+            groupDeletedCursor = deleted[deleted.length - 1].seq;
+            ls("gd:" + email, groupDeletedCursor);
+            removedIds.forEach(function (id) { confirmedGroupDeletes.delete(id); });
+          }
+          if (deleted.length === 100 || !retryMedia && r.messages.length === 100) setTimeout(syncGroups,50);
+        });
       });
     }).then(function () { groupSyncing = false; }, function () { groupSyncing = false; });
   }
@@ -1618,7 +1685,9 @@
   }
   window.sisiStart = function (email) {
     S.email = email; S.token = localStorage.getItem("sisi_token") || "";
-    groups = {}; groupMediaAvailable = groupFilesAvailable = filesAvailable = false; groupCursor = ls("gs:" + email) || 0; groupListAt = 0;
+    groups = {}; groupMediaAvailable = groupFilesAvailable = filesAvailable = groupModeration = false;
+    groupCursor = ls("gs:" + email) || 0; groupDeletedCursor = ls("gd:" + email) || 0;
+    confirmedGroupDeletes.clear(); groupListAt = 0;
     S.msgs = ls("m:" + email) || {}; S.since = ls("s:" + email) || 0; S.names = ls("n:" + email) || {}; S.contacts = ls("c:" + email) || {};
     API = window.SISI_API; refreshText();
     if (lock()) lockUI("unlock", boot); else boot();
