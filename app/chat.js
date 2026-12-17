@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.16", API = "";
+  var VERSION = "0.5.17", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -184,7 +184,7 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { readyForNotification = false; pendingNotificationPeer = ""; stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function out() { reactionCache.clear(); reactionRequest++; reactionPeer = ""; reactionsAvailable = false; readyForNotification = false; pendingNotificationPeer = ""; stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function photoKey(email, id) { return "photo:" + email + ":" + id; }
   function audioKey(email, id) { return "audio:" + email + ":" + id; }
   function fileKey(email, id) { return "file:" + email + ":" + id; }
@@ -214,6 +214,7 @@
   function leaveChat() { stopRecording(true); S.peer = null; $("msgs").dataset.init = ""; go("home"); render(); }
   // یک مرحله به عقب؛ اگر کاری برای انجام نبود false برمی‌گرداند (یعنی خروج از اپ)
   function goBack() {
+    if ($("sticker-picker").open) { $("sticker-picker").close(); return true; }
     if ($("group-picker").open) { $("group-picker").close(); return true; }
     if ($("group-profile").open) { $("group-profile").close(); return true; }
     if ($("lock").classList.contains("active")) {
@@ -315,6 +316,7 @@
   var deviceUnlockPending = false;
   function relock() {
     if (S.id && lock() && !$("lock").classList.contains("active")) {
+      if ($("sticker-picker").open) $("sticker-picker").close();
       if ($("group-picker").open) $("group-picker").close();
       if ($("group-profile").open) $("group-profile").close();
       $("sheet").hidden = true;
@@ -468,7 +470,7 @@
       }
       mid.appendChild(nameRow);
       if (S.names[r.c.id]) mid.appendChild(el("span", "em", r.c.email));
-      mid.appendChild(el("span", "pv", r.last ? (r.last.file ? (r.last.fileName || T("fileMessage")) : r.last.audio ? T("audioMessage") : r.last.photo ? T("photoMessage") : r.last.text) : r.c.group ? T("groupLabel") : T("startChat")));
+      mid.appendChild(el("span", "pv", r.last ? (r.last.file ? (r.last.fileName || T("fileMessage")) : r.last.audio ? T("audioMessage") : r.last.photo ? T("photoMessage") : stickerNumber(r.last.text) ? T("sticker") : r.last.text) : r.c.group ? T("groupLabel") : T("startChat")));
       it.appendChild(mid);
       it.addEventListener("click", function () { openChat(r.c.id); });
       L.appendChild(it);
@@ -499,7 +501,7 @@
   }
   function openChat(id) {
     if (S.peer !== id) { stopRecording(true); $("msgs").dataset.init = ""; }
-    S.peer = id; $("e-chat").textContent = ""; headChat(); nav("chat"); renderChat();
+    S.peer = id; $("e-chat").textContent = ""; headChat(); nav("chat"); renderChat(); refreshReactions(true);
     if (!S.contacts[id].group) loadContacts().then(function () { if (S.peer === id && S.contacts[id]) { headChat(); $("e-chat").textContent = S.contacts[id].publicKey ? "" : T("noKey"); } });
     markRead();
   }
@@ -533,6 +535,7 @@
     return svg;
   }
   function sheet(title, items, menu) {
+    $("reaction-options").replaceChildren();
     $("sh-title").textContent = title || ""; var box = $("sh-btns"); box.textContent = "";
     $("sheet").classList.toggle("message-actions", !!menu);
     items.forEach(function (it) {
@@ -562,7 +565,7 @@
       [T("delMe"), function () { delMsg(m, "me"); }, true, "trash"],
       [T("delAll"), function () { delMsg(m, "all"); }, true, "everyone"]
     ];
-    if (!m.photo && !m.audio && !m.file) actions.unshift([T("copy"), function () {
+    if (!m.photo && !m.audio && !m.file && !stickerNumber(m.text)) actions.unshift([T("copy"), function () {
       if (navigator.clipboard) navigator.clipboard.writeText(m.text).catch(actionFailed);
     }, false, "copy"]);
     if (m.group) {
@@ -571,7 +574,9 @@
         actions.push([T("delAll"), function () { deleteGroupMessage(m); }, true, "everyone"]);
       }
     }
+    if (stickerNumber(m.text)) actions = actions.filter(function (action) { return action[3] !== "share"; });
     sheet(T("messageActions"), actions, true);
+    if (reactionsAvailable) drawReactionOptions(m);
   }
   function actionFailed() { $("e-chat").textContent = T("sendFail"); }
   function messageMedia(m) {
@@ -708,6 +713,8 @@
       }
       var b = el("div", "bub " + (m.out ? "out" : "in")), t = el("div", "t", m.text);
       t.dir = "auto"; b.appendChild(t);
+      var sticker = stickerNumber(m.text);
+      if (sticker) { b.classList.add("sticker-bubble"); t.replaceChildren(stickerArt(sticker)); }
       if (m.photo) {
         t.textContent = T("photoMessage");
         kv(photoKey(S.email, m.id)).then(function (data) {
@@ -747,7 +754,12 @@
         var sender = S.contacts[m.senderId];
         b.insertBefore(el("b", "group-sender", sender ? dname(sender) : m.sender), t);
       }
-      b.appendChild(meta); hold(b, m); box.appendChild(b);
+      b.appendChild(meta);
+      var reactions = el("div", "message-reactions");
+      reactions.dataset.reactionId = m.id;
+      b.appendChild(reactions);
+      drawReactionBadges(reactions, m);
+      hold(b, m); box.appendChild(b);
     });
     if (near || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = "1"; }
   }
@@ -757,24 +769,137 @@
   $("msg").addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("f-send").requestSubmit(); } });
   $("f-send").addEventListener("submit", function (e) {
     e.preventDefault();
-    var t = $("msg").value.trim(), c = S.contacts[S.peer];
+    sendChatText($("msg").value.trim(), true);
+  });
+  function sendChatText(t, fromComposer) {
+    var c = S.contacts[S.peer], account = S.id;
     if (!t || !c) return;
     if (c.group) {
-      $("msg").value = ""; grow();
+      if (fromComposer) { $("msg").value = ""; grow(); }
       sendGroupText(c.id, t).catch(function () {
-        if (S.peer === c.id && !$("msg").value) { $("msg").value = t; grow(); }
+        if (fromComposer && S.id === account && S.peer === c.id && !$("msg").value) { $("msg").value = t; grow(); }
       });
       return;
     }
     if (!c.publicKey) { $("e-chat").textContent = T("noKey"); return; }
-    $("msg").value = ""; grow(); $("msg").focus();
+    if (fromComposer) { $("msg").value = ""; grow(); $("msg").focus(); }
     enc(c.publicKey, t).then(function (ct) { return api("POST", "/api/messages", { to: c.id, ciphertext: ct, ttlSeconds: TTL[S.ttl] }); }).then(function (r) {
-      if (!r.ok) { $("msg").value = t; grow(); $("e-chat").textContent = T("sendFail"); return; }
+      if (S.id !== account) return;
+      if (!r.ok) {
+        if (fromComposer && S.peer === c.id && !$("msg").value) { $("msg").value = t; grow(); }
+        $("e-chat").textContent = T("sendFail"); return;
+      }
       $("e-chat").textContent = "";
       S.msgs[r.id] = { id: r.id, peer: c.id, out: true, text: t, ts: r.createdAt, exp: TTL[S.ttl] ? r.createdAt + TTL[S.ttl] * 1000 : null };
       save(); render(); setTimeout(sync, 700);
-    });
+    }).catch(actionFailed);
+  }
+  var stickerPrefix = "[[sisi:celebrate1:";
+  function stickerNumber(text) {
+    var match = /^\[\[sisi:celebrate1:(\d{1,2})\]\]$/.exec(text || "");
+    var id = match && Number(match[1]);
+    return id >= 1 && id <= 30 ? id : 0;
+  }
+  function stickerArt(id) {
+    var art = el("span", "sticker-art");
+    art.style.backgroundPosition = ((id - 1) % 6 * 20) + "% " + (Math.floor((id - 1) / 6) * 25) + "%";
+    art.setAttribute("role","img");
+    art.setAttribute("aria-label",T("stickerMood" + Math.floor((id - 1) / 6)));
+    return art;
+  }
+  $("b-sticker").addEventListener("click", function () {
+    var box = $("sticker-grid");
+    if (!box.childNodes.length) {
+      for (let id=1; id<=30; id++) {
+        var button = el("button", "sticker-pick");
+        button.type = "button";
+        button.appendChild(stickerArt(id));
+        button.addEventListener("click", function () {
+          $("sticker-picker").close();
+          sendChatText(stickerPrefix + id + "]]", false);
+        });
+        box.appendChild(button);
+      }
+    }
+    $("sticker-picker").showModal();
   });
+  $("sticker-close").addEventListener("click", function () { $("sticker-picker").close(); });
+
+  var reactionIcons = {like:"👍",dislike:"👎",red:"❤️",purple:"💜",blue:"💙",green:"💚",thanks:"🙏",flower:"🌷",party:"🎉"};
+  var reactionsAvailable = false, reactionCache = new Map(), reactionPeer = "", reactionRequest = 0, reactionPollAt = 0;
+  function reactionId(message) { return message.group ? message.id.slice(3) : message.id; }
+  function fetchReactionRows(peer, group, ids) {
+    return api("POST","/api/reactions",{peer:peer,group:group,ids:ids});
+  }
+  function refreshReactions(force) {
+    if (!reactionsAvailable || S.cur!=="chat" || !S.peer || document.hidden ||
+        $("lock").classList.contains("active") || !force && Date.now()-reactionPollAt<5500) return;
+    if (S.peer!==reactionPeer) { reactionPeer=S.peer; reactionCache.clear(); }
+    var peer=S.peer, account=S.id, ticket=++reactionRequest;
+    var ids=msgsOf(peer).slice(-250).map(reactionId);
+    if (!ids.length) return;
+    reactionPollAt=Date.now();
+    fetchReactionRows(peer,!!groups[peer],ids).then(function (r) {
+      if (!r.ok || S.id!==account || S.peer!==peer || ticket!==reactionRequest) return;
+      ids.forEach(function (id) { reactionCache.delete(id); });
+      r.reactions.forEach(function (row) {
+        if (!reactionCache.has(row.message_id)) reactionCache.set(row.message_id,[]);
+        reactionCache.get(row.message_id).push(row);
+      });
+      paintReactions();
+    }).catch(noop);
+  }
+  function paintReactions() {
+    $("msgs").querySelectorAll("[data-reaction-id]").forEach(function (node) {
+      var m=S.msgs[node.dataset.reactionId];
+      if (m) drawReactionBadges(node,m);
+    });
+  }
+  function drawReactionBadges(node,m) {
+    node.replaceChildren();
+    (reactionPeer===m.peer ? reactionCache.get(reactionId(m)) || [] : []).forEach(function (row) {
+      var badge=el("button",row.mine ? "reaction-badge mine" : "reaction-badge",reactionIcons[row.reaction] + " " + row.total.toLocaleString(getLang()));
+      badge.type="button";
+      badge.setAttribute("aria-pressed",String(!!row.mine));
+      badge.addEventListener("click",function () { setMessageReaction(m,row.reaction,!!row.mine); });
+      node.appendChild(badge);
+    });
+  }
+  function drawReactionOptions(m) {
+    var box=$("reaction-options"), account=S.id;
+    function draw(rows) {
+      box.replaceChildren();
+      Object.entries(reactionIcons).forEach(function (entry) {
+        var own=rows.some(function (row) { return row.mine && row.reaction===entry[0]; });
+        var button=el("button","reaction-option",entry[1]); button.type="button";
+        button.setAttribute("aria-pressed",String(own));
+        button.addEventListener("click",function () { $("sheet").hidden=true; setMessageReaction(m,entry[0],own); });
+        box.appendChild(button);
+      });
+    }
+    var cached=reactionPeer===m.peer && reactionCache.get(reactionId(m));
+    if (cached) { draw(cached); return; }
+    var holder=el("div","reaction-loading",T("reactionLoading"));
+    box.appendChild(holder);
+    fetchReactionRows(m.peer,!!m.group,[reactionId(m)]).then(function (r) {
+      if (r.ok && S.id===account && holder.isConnected && !$("sheet").hidden) draw(r.reactions);
+      else holder.remove();
+    }).catch(function () { holder.remove(); });
+  }
+  function setMessageReaction(m,reaction,mine) {
+    if (!reactionsAvailable) return;
+    var account=S.id, id=reactionId(m);
+    reactionRequest++;
+    api("POST","/api/reactions",{peer:m.peer,group:!!m.group,id:id,reaction:mine ? null : reaction}).then(function (r) {
+      if (!r.ok) throw new Error("reaction failed");
+      return fetchReactionRows(m.peer,!!m.group,[id]);
+    }).then(function (r) {
+      if (!r.ok || S.id!==account || S.peer!==m.peer) return;
+      reactionRequest++; reactionPeer=m.peer;
+      reactionCache.set(id,r.reactions); paintReactions();
+    }).catch(actionFailed);
+  }
+
   var sendingPhoto = false, photosAvailable = false;
   $("b-photo").addEventListener("click", function () {
     sheet(T("photoMessage"), [
@@ -1145,6 +1270,7 @@
     var account = S.id;
     api("GET", "/api/messages/sync?since=" + Math.max(0, S.since - 1)).then(function (r) {
       if (!r.ok || S.id !== account) return;
+      reactionsAvailable = r.reactions === true;
       photosAvailable = r.photos === true;
       audioAvailable = r.audio === true; labelVoiceButton();
       filesAvailable = r.files === true; updateFileButton();
@@ -1202,7 +1328,7 @@
   }
   function loop() {
     clearTimeout(S.timer);
-    S.timer = setTimeout(function () { sync(); syncGroups(); loop(); }, S.cur === "chat" ? 1500 : 4000);
+    S.timer = setTimeout(function () { sync(); syncGroups(); refreshReactions(); loop(); }, S.cur === "chat" ? 1500 : 4000);
   }
 
   // ---------- شروع ----------
