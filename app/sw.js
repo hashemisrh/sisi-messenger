@@ -1,5 +1,5 @@
 // Service worker ساده: پوسته‌ی اپ را کش می‌کند؛ درخواست‌های API هرگز کش نمی‌شوند.
-const CACHE = "sisi-shell-v517";
+const CACHE = "sisi-shell-v518";
 const SHELL = ["./", "index.html", "chat.js", "stickers.png", "i18n.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

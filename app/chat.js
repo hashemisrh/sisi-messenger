@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var VERSION = "0.5.17", API = "";
+  var VERSION = "0.5.18", API = "";
   var $ = function (i) { return document.getElementById(i); };
   var S = { email: "", id: "", token: "", kp: null, avatar: "", contacts: {}, names: {}, msgs: {}, peer: null, ttl: 0, since: 0, cur: "home", timer: null, busy: false, hiddenAt: 0 };
   var IS_NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
@@ -44,14 +44,14 @@
   }
   function refreshText() {
     window.applyLang(U.lang);
+    [["b-home-menu","mainMenu"],["b-attach","attachments"],["b-sticker","sticker"],["b-send","send"]].forEach(function (item) {
+      $(item[0]).setAttribute("aria-label",T(item[1]));
+      $(item[0]).title=T(item[1]);
+    });
     $("b-pin").textContent = lock() ? T("removeLock") : T("setLock");
     $("b-ttl").textContent = T("ttl" + S.ttl);
     $("ab-ver").textContent = T("version") + " " + VERSION;
     $("ab-diag").textContent = "app " + VERSION + " | native: " + IS_NATIVE + " | SisiNative: " + !!Nat;
-    $("b-photo").setAttribute("aria-label", T("photoMessage"));
-    $("b-photo").title = T("photoMessage");
-    $("b-file").setAttribute("aria-label", T("fileMessage"));
-    $("b-file").title = T("fileMessage");
     labelVoiceButton();
     $("sel-lang").value = U.lang; $("sel-theme").value = U.theme;
     if (window.sisiRelabel) window.sisiRelabel();
@@ -184,7 +184,7 @@
   }
   function api(m, p, b) { return req(m, p, b, true).then(function (r) { if (r.error === "unauthorized") out(); return r; }); }
   function anon(p, b) { return req("POST", p, b, false); }
-  function out() { reactionCache.clear(); reactionRequest++; reactionPeer = ""; reactionsAvailable = false; readyForNotification = false; pendingNotificationPeer = ""; stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
+  function out() { recentAttachments = []; reactionCache.clear(); reactionRequest++; reactionPeer = ""; reactionsAvailable = false; readyForNotification = false; pendingNotificationPeer = ""; stopRecording(true); clearTimeout(S.timer); S.id = ""; if (Nat) Nat.stop().catch(noop); window.sisiLogout(); }
   function photoKey(email, id) { return "photo:" + email + ":" + id; }
   function audioKey(email, id) { return "audio:" + email + ":" + id; }
   function fileKey(email, id) { return "file:" + email + ":" + id; }
@@ -352,7 +352,14 @@
     fp(S.kp.pub, S.kp.pub).then(function (f) { $("st-fp").textContent = T("myKey") + f; });
     if (replace) go("settings"); else nav("settings");
   }
-  $("b-set").addEventListener("click", function () { openSettings(false); });
+  $("b-home-menu").addEventListener("click", function () {
+    sheet(T("mainMenu"), [
+      [T("settings"), function () { openSettings(false); }, false, "settings"],
+      [T("addContact"), function () { $("b-add").click(); }, false, "addPerson"],
+      [T("groupLabel"), function () { $("b-groups").click(); }, false, "group"],
+      [T("invite"), invite, false, "share"]
+    ], true);
+  });
   $("b-about").addEventListener("click", function () { nav("about"); });
   $("b-pin").addEventListener("click", function () { if (lock()) { ls("sisi_lock", null); openSettings(true); } else lockUI("set1", null); });
   function enableBio() {
@@ -495,9 +502,8 @@
     var c = S.contacts[S.peer]; if (!c) return;
     $("c-name").textContent = dname(c); $("c-sub").textContent = c.group ? T("groupLabel") : c.email;
     $("b-ttl").hidden = !!c.group;
-    $("b-photo").hidden = $("b-voice").hidden = !!c.group && !groupMediaAvailable;
-    $("b-photo").disabled = sendingPhoto || !(c.group ? groupMediaAvailable : photosAvailable);
-    labelVoiceButton(); updateFileButton(); $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
+    $("b-voice").hidden = !!c.group && !groupMediaAvailable;
+    labelVoiceButton(); updateAttachmentButton(); $("c-av").textContent = ""; $("c-av").appendChild(avEl(c)); $("b-ttl").textContent = T("ttl" + S.ttl);
   }
   function openChat(id) {
     if (S.peer !== id) { stopRecording(true); $("msgs").dataset.init = ""; }
@@ -520,6 +526,11 @@
     share: "M12 15V3m-4 4 4-4 4 4 M5 11v9h14v-9",
     trash: "M4 7h16 M6 7l1 13h10l1-13 M9 7V4h6v3 M10 10v6m4-6v6",
     everyone: "M4 7h16 M6 7l1 13h10l1-13 M9 7V4h6v3 M10 11l4 4m0-4-4 4",
+    settings: "M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-6 1v4",
+    camera: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z",
+    photo: "M3 4h18v16H3zM3 17l5-5 4 4 4-5 5 6M8 8h.01",
+    file: "M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6",
+    audio: "M9 6v11m0-11 10-2v11M9 17c0 3-6 4-6 1 0-2 2-3 6-3m10 0c0 3-6 4-6 1 0-2 2-3 6-3",
     group: "M15 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0zM4 20v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1M17 5a3 3 0 0 1 0 6m3 2a5 5 0 0 1 2 4",
     addPerson: "M14 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 19a6 6 0 0 1 6-6h4m5 1v6m-3-3h6",
     check: "m5 12 4 4L19 6",
@@ -536,6 +547,8 @@
   }
   function sheet(title, items, menu) {
     $("reaction-options").replaceChildren();
+    $("attachment-recent").replaceChildren();
+    $("sheet").classList.remove("attachment-sheet");
     $("sh-title").textContent = title || ""; var box = $("sh-btns"); box.textContent = "";
     $("sheet").classList.toggle("message-actions", !!menu);
     items.forEach(function (it) {
@@ -764,7 +777,12 @@
     if (near || !box.dataset.init) { box.scrollTop = box.scrollHeight; box.dataset.init = "1"; }
   }
   $("b-ttl").addEventListener("click", function () { S.ttl = (S.ttl + 1) % 3; $("b-ttl").textContent = T("ttl" + S.ttl); });
-  function grow() { var m = $("msg"); m.style.height = "auto"; m.style.height = Math.min(m.scrollHeight, 120) + "px"; }
+  function grow() {
+    var m = $("msg");
+    m.style.height = "auto";
+    m.style.height = Math.min(m.scrollHeight,120)+"px";
+    $("b-send").hidden = !m.value.trim();
+  }
   $("msg").addEventListener("input", grow);
   $("msg").addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("f-send").requestSubmit(); } });
   $("f-send").addEventListener("submit", function (e) {
@@ -901,11 +919,39 @@
   }
 
   var sendingPhoto = false, photosAvailable = false;
-  $("b-photo").addEventListener("click", function () {
-    sheet(T("photoMessage"), [
-      [T("takePhoto"), function () { $("f-camera").click(); }],
-      [T("choosePhoto"), function () { $("f-photo").click(); }]
-    ]);
+  var recentAttachments = [];
+  function attachmentChoices() {
+    var group=!!groups[S.peer];
+    return {photo:group ? groupMediaAvailable : photosAvailable,
+      audio:group ? groupMediaAvailable : audioAvailable, file:group ? groupFilesAvailable : filesAvailable};
+  }
+  $("b-attach").addEventListener("click",function () {
+    var peer=S.peer, allowed=attachmentChoices(), actions=[];
+    if (allowed.photo && !sendingPhoto) {
+      actions.push([T("choosePhoto"),function () { $("f-photo").click(); },false,"photo"]);
+      actions.push([T("takePhoto"),function () { $("f-camera").click(); },false,"camera"]);
+    }
+    if (allowed.file && !sendingFile) actions.push([T("fileMessage"),function () { $("f-file").click(); },false,"file"]);
+    if (allowed.audio && !sendingAudio) actions.push([T("chooseAudio"),function () { $("f-audio").click(); },false,"audio"]);
+    sheet(T(actions.length ? "attachments" : "attachmentsUnavailable"),actions,true);
+    $("sheet").classList.add("attachment-sheet");
+    if (!allowed.photo || sendingPhoto || !recentAttachments.length) return;
+    var area=$("attachment-recent"), preview=el("div","attachment-gallery");
+    area.appendChild(el("div","attachment-heading",T("recentPhotos")));
+    recentAttachments.forEach(function (data) {
+      var button=el("button","attachment-thumb"), image=el("img");
+      button.type="button"; image.src=data; image.alt=T("photoMessage");
+      button.appendChild(image);
+      button.addEventListener("click",function () {
+        var contact=S.contacts[peer];
+        if (!contact || S.peer!==peer || sendingPhoto || !attachmentChoices().photo) return;
+        $("sheet").hidden=true;
+        if (!contact.group && !contact.publicKey) { $("e-chat").textContent=T("noKey"); return; }
+        sendPhotoData(Promise.resolve(data),contact,TTL[S.ttl]);
+      });
+      preview.appendChild(button);
+    });
+    area.appendChild(preview);
   });
   function sendSelectedPhoto() {
     var file = this.files[0], contact = S.contacts[S.peer];
@@ -919,7 +965,6 @@
   function sendPhotoData(prepared, contact, ttl) {
     var email = S.email;
     sendingPhoto = true;
-    $("b-photo").disabled = true;
     $("e-chat").textContent = "";
     var id = crypto.randomUUID();
     var key = photoKey(email, id);
@@ -927,6 +972,7 @@
       if (!data.startsWith("data:image/jpeg;base64,") || data.length > 69000 || S.email !== email || !S.id) {
         throw new Error("invalid photo");
       }
+      recentAttachments = [data].concat(recentAttachments.filter(function (photo) { return photo!==data; })).slice(0,12);
       return data;
     });
     var sent = contact.group
@@ -954,7 +1000,7 @@
       if (S.email === email && (!contact.group || !$("e-chat").textContent)) actionFailed();
     }).then(function (sent) {
       sendingPhoto = false;
-      $("b-photo").disabled = !(groups[S.peer] ? groupMediaAvailable : photosAvailable);
+
       return sent;
     });
   }
@@ -1095,10 +1141,7 @@
   }
   $("b-voice").addEventListener("click", function () {
     if (recording) { stopRecording(false); return; }
-    sheet(T("audioMessage"), [
-      [T("recordAudio"), recordAudio],
-      [T("chooseAudio"), function () { $("f-audio").click(); }]
-    ]);
+    recordAudio();
   });
   $("f-audio").addEventListener("change", function () {
     var file = this.files[0]; this.value = ""; sendAudio(file);
@@ -1131,12 +1174,10 @@
   }
   var readPending = false;
   var maxFileBytes = 10 * 1024 * 1024, sendingFile = false, filesAvailable = false;
-  function updateFileButton() {
-    var button = $("b-file"), available = groups[S.peer] ? groupFilesAvailable : filesAvailable;
-    button.hidden = !available;
-    button.disabled = !available || sendingFile;
+  function updateAttachmentButton() {
+    var allowed=attachmentChoices();
+    $("b-attach").disabled = !(allowed.photo || allowed.audio || allowed.file);
   }
-  $("b-file").addEventListener("click", function () { $("f-file").click(); });
   $("f-file").addEventListener("change", function () {
     var file = this.files[0], contact = S.contacts[S.peer];
     this.value = "";
@@ -1178,7 +1219,7 @@
   function sendFileData(prepared, contact) {
     if (sendingFile || !(contact.group ? groupFilesAvailable : filesAvailable)) return Promise.resolve(false);
     var account = S.id, email = S.email, id = crypto.randomUUID(), key = fileKey(email,id);
-    sendingFile = true; updateFileButton(); $("e-chat").textContent = T("sendingFile");
+    sendingFile = true; updateAttachmentButton(); $("e-chat").textContent = T("sendingFile");
     return prepared.then(function (file) {
       if (S.id !== account) return false;
       if (contact.group) return sendGroupMedia(contact.id,"file",file);
@@ -1205,7 +1246,7 @@
     }, function (err) {
       if (S.id===account) actionFailed();
       throw err;
-    }).finally(function () { sendingFile=false; updateFileButton(); });
+    }).finally(function () { sendingFile=false; updateAttachmentButton(); });
   }
   function receiveFile(m,mine,peer,account) {
     var key = fileKey(S.email,m.id);
@@ -1273,8 +1314,8 @@
       reactionsAvailable = r.reactions === true;
       photosAvailable = r.photos === true;
       audioAvailable = r.audio === true; labelVoiceButton();
-      filesAvailable = r.files === true; updateFileButton();
-      $("b-photo").disabled = sendingPhoto || !(groups[S.peer] ? groupMediaAvailable : photosAvailable);
+      filesAvailable = r.files === true; updateAttachmentButton();
+
       var changed = false, newIncoming = [], retryMedia = false;
       var audioQueue = Promise.resolve();
       var jobs = r.messages.map(function (m) {
